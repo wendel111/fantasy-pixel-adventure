@@ -4,42 +4,10 @@
 import { PAL, makeCanvas, px, blit, mirror, recolor, outline, line, sheet, asciiSheet } from './draw.js';
 
 // =====================================================================
-// CAVALEIRO (jogador) — quadros 32x24, personagem centrado em x=16
+// O protagonista (cavaleiro 32x32) fica em src/art/knight.js e é carregado
+// como PNG (assets/sprites/knight/). Aqui ficam a espada e o escudo usados
+// nos ícones da loja e do HUD.
 // =====================================================================
-const K_HEAD = [
-  '...rr.....',
-  '..rrRr....',
-  '..kkkkkk..',
-  '.kwsssssk.',
-  '.kssssssmk',
-  '.ksskkkkkk',
-  '.kssmKaKak',
-  '.kmsssssmk',
-  '..kkkkkkk.',
-];
-const K_TORSO = [
-  '.kkkkkkkk.',
-  'kssrryrrrk',
-  'kmsryyyrrk',
-  'kmsrryrrrk',
-  '.kkBYBBBk.',
-];
-
-function drawLeg(ctx, hipX, hipY, footDx, lift, back) {
-  const len = Math.max(1, 3 - lift);
-  const c1 = back ? 'd' : 'm';
-  const c2 = back ? 'm' : 's';
-  for (let r = 0; r < len; r++) {
-    const x = hipX + Math.round((footDx * (r + 1)) / len);
-    const y = hipY + r;
-    px(ctx, x, y, 'k'); px(ctx, x + 1, y, c1); px(ctx, x + 2, y, c2); px(ctx, x + 3, y, 'k');
-  }
-  const fx = hipX + footDx;
-  const by = hipY + len;
-  px(ctx, fx, by, 'k'); px(ctx, fx + 1, by, back ? 'E' : 'B', 3, 1); px(ctx, fx + 4, by, 'k');
-  px(ctx, fx, by + 1, 'k', 5, 1);
-}
-
 const IRON_BLADE = { core: 'w', edge: 's', guard: 'y', guard2: 'Y' };
 
 export function drawSword(ctx, hx, hy, angDeg, len = 10, blade = IRON_BLADE) {
@@ -64,120 +32,19 @@ export function drawSword(ctx, hx, hy, angDeg, len = 10, blade = IRON_BLADE) {
   for (let s = -2; s <= 2; s++) px(ctx, gx - dy * s, gy + dx * s, s === 0 ? blade.guard2 : blade.guard);
 }
 
-// Escudo do cavaleiro (7x10): aro dourado, face azul com cruz branca.
+// Escudo do cavaleiro (7x10): aço escuro com nervuras em cruz (mesmo do sprite).
 const K_SHIELD = [
   '.kkkkk.',
-  'kyyyyyk',
-  'kybwbYk',
-  'kbbwbnk',
-  'kwwwwwk',
-  'kbbwbnk',
-  'kbbwbnk',
-  '.kbwnk.',
-  '..kbk..',
+  'kssssmk',
+  'ksdsdDk',
+  'kssssmk',
+  'ksdsdDk',
+  'ksdsdDk',
+  'ksdsdDk',
+  '.kdsDk.',
+  '..ksk..',
   '...k...',
 ];
-
-/**
- * Desenha o cavaleiro em um quadro.
- * p = { legs:[backDx, frontDx, backLift, frontLift], bob, lean, crouch, hand:[dx,dy], sword, len, noSword,
- *       shield:[dx,dy] (escudo erguido à frente), backSword (espada baixa atrás do corpo) }
- */
-function drawKnight(ctx, ox, p, blade = IRON_BLADE) {
-  const bob = p.bob || 0;
-  const lean = p.lean || 0;
-  const crouch = p.crouch || 0;
-  const [bdx, fdx, bl, fl] = p.legs || [0, 0, 0, 0];
-  const hipY = 19 + Math.max(0, crouch - 1);
-  drawLeg(ctx, ox + 12, hipY, bdx, bl + crouch, true);
-  drawLeg(ctx, ox + 15, hipY, fdx, fl + crouch, false);
-  const tx = ox + 11 + lean;
-  const ty = 14 + bob + crouch;
-  if (p.backSword) {
-    const { canvas: bl, ctx: bc } = makeCanvas(32, 24);
-    drawSword(bc, tx + 3 - ox, ty + 3, 125, 9, blade);
-    outline(bl, PAL.k);
-    ctx.drawImage(bl, ox, 0);
-  }
-  blit(ctx, K_TORSO, tx, ty);
-  blit(ctx, K_HEAD, tx + (p.headLean || 0), 5 + bob + crouch);
-
-  // Braço da frente + espada em camada própria (com contorno).
-  const { canvas: layer, ctx: lc } = makeCanvas(32, 24);
-  const shX = tx + 7 - ox;
-  const shY = ty + 1;
-  const [hdx, hdy] = p.hand || [1, 2];
-  const hx = shX + hdx;
-  const hy = shY + hdy;
-  if (!p.noSword && !p.backSword) drawSword(lc, hx, hy, p.sword ?? -75, p.len || 10, blade);
-  line(shX, shY, hx, hy, (x, y) => { px(lc, x, y, 's'); px(lc, x, y + 1, 'm'); });
-  px(lc, hx, hy, 'm', 2, 2);
-  px(lc, hx, hy, 's');
-  if (p.shield) blit(lc, K_SHIELD, shX + p.shield[0], shY + p.shield[1]);
-  outline(layer, PAL.k);
-  ctx.drawImage(layer, ox, 0);
-}
-
-const KNIGHT_POSES = [
-  // 0-1 parado (respiração)
-  { legs: [0, 0, 0, 0] },
-  { legs: [0, 0, 0, 0], bob: 1, hand: [1, 2] },
-  // 2-5 caminhada
-  { legs: [-2, 2, 0, 0] },
-  { legs: [0, 0, 0, 1], bob: 1 },
-  { legs: [2, -2, 0, 0] },
-  { legs: [0, 0, 1, 0], bob: 1 },
-  // 6-9 corrida (inclinado, passada longa)
-  { legs: [-3, 3, 0, 0], lean: 1, headLean: 1, sword: -30, hand: [2, 1] },
-  { legs: [-1, 1, 0, 2], lean: 1, headLean: 1, bob: 1, sword: -30, hand: [2, 1] },
-  { legs: [3, -3, 0, 0], lean: 1, headLean: 1, sword: -30, hand: [2, 1] },
-  { legs: [1, -1, 2, 0], lean: 1, headLean: 1, bob: 1, sword: -30, hand: [2, 1] },
-  // 10 pulo, 11 queda
-  { legs: [-1, 2, 1, 2], sword: -40, hand: [2, 0] },
-  { legs: [-2, 1, 0, 0], sword: -110, hand: [0, -1] },
-  // 12-14 ataque (preparo, golpe, finalização)
-  { legs: [-1, 1, 0, 0], sword: -145, hand: [-2, -1], headLean: -1 },
-  { legs: [-2, 3, 0, 0], lean: 1, sword: 0, len: 12, hand: [4, 1] },
-  { legs: [-2, 2, 0, 0], lean: 1, sword: 45, len: 11, hand: [3, 2] },
-  // 15 dano
-  { legs: [1, -1, 0, 1], lean: -1, headLean: -1, sword: -135, hand: [-1, -1] },
-  // 16 ajoelhado (morte 1)
-  { legs: [-1, 2, 0, 0], crouch: 2, sword: 80, hand: [3, 3], len: 9 },
-];
-
-// Poses de defesa (quadros 18-20, depois do quadro 17 "caído").
-const KNIGHT_GUARD_POSES = [
-  // 18 erguendo o escudo
-  { legs: [-1, 1, 0, 0], backSword: true, hand: [2, 1], shield: [0, -3] },
-  // 19 defesa firme (base aberta, levemente agachado)
-  { legs: [-2, 2, 0, 0], crouch: 1, backSword: true, hand: [3, 0], shield: [1, -5] },
-  // 20 impacto bloqueado (recua o corpo)
-  { legs: [-1, 2, 0, 0], crouch: 1, lean: -1, headLean: -1, backSword: true, hand: [3, 0], shield: [1, -5] },
-];
-
-export function knightSheet(blade = IRON_BLADE) {
-  const count = KNIGHT_POSES.length + 1 + KNIGHT_GUARD_POSES.length;
-  return sheet(32, 24, count, (ctx, ox, i) => {
-    if (i < KNIGHT_POSES.length) {
-      drawKnight(ctx, ox, KNIGHT_POSES[i], blade);
-      return;
-    }
-    if (i > KNIGHT_POSES.length) {
-      drawKnight(ctx, ox, KNIGHT_GUARD_POSES[i - KNIGHT_POSES.length - 1], blade);
-      return;
-    }
-    // 17: caído (morte 2) — pose parada rotacionada 90°, sem espada.
-    const { canvas: src, ctx: sctx } = makeCanvas(32, 24);
-    drawKnight(sctx, 0, { legs: [0, 0, 0, 0], noSword: true });
-    const { canvas: rot, ctx: rctx } = makeCanvas(24, 32);
-    rctx.translate(0, 32);
-    rctx.rotate(-Math.PI / 2);
-    rctx.drawImage(src, 0, 0);
-    ctx.drawImage(rot, ox + 3, 2);
-    // espada caída ao lado
-    drawSword(ctx, ox + 22, 22, 0, 8, blade);
-  });
-}
 
 /** Efeito de corte da espada (meia-lua) — 24x24, 3 quadros. cols = [borda, 2ª, 3ª, interna]. */
 export function slashSheet(cols = ['w', 'a', 'c', 'b']) {
@@ -603,17 +470,17 @@ export function heartSheet() {
 }
 
 export function oneUpSheet() {
+  // vida extra: elmo fechado dourado (mesmo formato do elmo do cavaleiro)
   const f = [
-    '.....rr.....',
-    '....rrRr....',
     '..kkkkkkkk..',
-    '.kywyyyyyYk.',
-    '.kyyyyyyyYk.',
-    '.kyykkkkkkk.',
-    '.kyykKwKwKk.',
-    '.kYyyyyyyYk.',
-    '..kYYYYYYk..',
-    '...kkkkkk...',
+    '.kywwyyyyYk.',
+    'kywwyyyyyYYk',
+    'kyyyyyyyyYYk',
+    'kKKKKKKKKKKk',
+    'kyyyyyKyKyYk',
+    'kYyyyyyyyYYk',
+    '.kYYYYYYYYk.',
+    '..kkkkkkkk..',
   ];
   return asciiSheet([f]);
 }
@@ -811,7 +678,7 @@ export function shieldIcons() {
     outline(l, PAL.k);
     ctx.drawImage(l, 0, 0);
   });
-  const small = asciiSheet([['kkkkk', 'kybYk', 'kwwwk', 'kbwnk', '.kbk.', '..k..']]);
+  const small = asciiSheet([['kkkkk', 'kssmk', 'ksdDk', 'ksdDk', '.ksk.', '..k..']]);
   const broken = asciiSheet([['kkkkk', 'kmdmk', 'kdkdk', 'kmdmk', '.kdk.', '..k..']]);
   const amulet = asciiSheet([[
     '....kkkkkk......',

@@ -4,6 +4,32 @@ import { tilesetSheet, lavaSheets, decorSheets, backgroundSheets } from '../art/
 import { fontCanvas, FONT_CHARS, FONT_CELL_W, FONT_CELL_H, FONT_PER_ROW } from '../art/font.js';
 import { iconSheets } from '../art/ui.js';
 import { SWORDS } from '../config/equipment.js';
+import { PAL } from '../art/draw.js';
+import { KNIGHT_LAYERS, KNIGHT_ANIMS, buildKnightLayers, composeKnightSheet } from '../art/knight.js';
+
+const KNIGHT_DIR = 'assets/sprites/knight/';
+
+/** Carrega os PNGs do cavaleiro (uma faixa por camada) e o knight.json. */
+export function preloadKnight(scene) {
+  scene.load.json('knight_meta', `${KNIGHT_DIR}knight.json`);
+  for (const k of KNIGHT_LAYERS) scene.load.image(`knight_layer_${k}`, `${KNIGHT_DIR}knight-${k}.png`);
+  scene.load.on('loaderror', (file) => console.warn('Falha ao carregar', file.src, '- usando a arte gerada em código.'));
+}
+
+/** Camadas do cavaleiro: PNGs carregados ou, na falta deles, gerados em código. */
+function knightSource(scene) {
+  const meta = scene.cache.json.get('knight_meta');
+  const keys = KNIGHT_LAYERS.map((k) => `knight_layer_${k}`);
+  if (meta && keys.every((k) => scene.textures.exists(k))) {
+    const layers = {};
+    KNIGHT_LAYERS.forEach((k, i) => { layers[k] = scene.textures.get(keys[i]).getSourceImage(); });
+    return { layers, frames: meta.frameInfo, anims: meta.animations, from: 'png' };
+  }
+  const b = buildKnightLayers();
+  return { layers: b.layers, frames: b.frames, anims: KNIGHT_ANIMS, from: 'code' };
+}
+
+const bladeHex = (b) => ({ core: PAL[b.core], edge: PAL[b.edge], guard: PAL[b.guard], guard2: PAL[b.guard2] });
 
 // Cores do efeito de corte de cada espada (borda → interior).
 const SLASH_COLS = {
@@ -54,9 +80,11 @@ export function generateAllTextures(scene) {
   addFont(scene, 'font', '#ffffff');
   addFont(scene, 'font-dark', '#1a1c2c');
 
-  // Personagens
+  // Protagonista: camadas compostas por espada (a lâmina é recolorida).
+  const knight = knightSource(scene);
+  scene.registry.set('knightSource', knight.from);
   for (const sw of SWORDS) {
-    addSheet(scene, knightKey(sw.id), S.knightSheet(sw.blade));
+    addSheet(scene, knightKey(sw.id), composeKnightSheet(knight.layers, knight.frames, { blade: bladeHex(sw.blade) }));
     addSheet(scene, `slash_${sw.id}`, S.slashSheet(SLASH_COLS[sw.id] || SLASH_COLS.iron));
     addSheet(scene, `ic_sword_${sw.id}`, S.swordIcon(sw.blade));
   }
@@ -110,22 +138,14 @@ export function generateAllTextures(scene) {
   const icons = iconSheets();
   for (const k of Object.keys(icons)) addSheet(scene, k, icons[k]);
 
-  createAnimations(scene);
+  createAnimations(scene, knight.anims);
 }
 
-function createAnimations(scene) {
+function createAnimations(scene, knightAnims = KNIGHT_ANIMS) {
   for (const sw of SWORDS) {
     const k = knightKey(sw.id);
-    anim(scene, `${k}-idle`, k, [0, 0, 1, 1], 3);
-    anim(scene, `${k}-walk`, k, [2, 3, 4, 5], 9);
-    anim(scene, `${k}-run`, k, [6, 7, 8, 9], 13);
-    anim(scene, `${k}-jump`, k, [10], 1);
-    anim(scene, `${k}-fall`, k, [11], 1);
-    anim(scene, `${k}-attack`, k, [12, 13, 13, 14], 14, 0);
-    anim(scene, `${k}-hurt`, k, [15], 1);
-    anim(scene, `${k}-death`, k, [15, 16, 16, 17], 5, 0);
-    anim(scene, `${k}-guard`, k, [18, 19], 16, 0);   // erguer o escudo e manter
-    anim(scene, `${k}-block`, k, [20, 20, 19], 14, 0); // impacto bloqueado
+    // idle, walk, run, jump, fall, attack, hurt, death, guard (erguer o escudo), block (impacto)
+    for (const [name, a] of Object.entries(knightAnims)) anim(scene, `${k}-${name}`, k, a.frames, a.fps, a.repeat ?? -1);
     anim(scene, `slash_${sw.id}`, `slash_${sw.id}`, [0, 1, 2], 20, 0);
   }
   anim(scene, 'merchant-idle', 'merchant', [0, 0, 0, 1, 0, 0], 3);

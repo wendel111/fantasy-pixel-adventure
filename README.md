@@ -99,15 +99,17 @@ fantasy-pixel-adventure/
 ├── .nojekyll               # GitHub Pages: servir arquivos sem processamento Jekyll
 ├── lib/phaser.min.js       # Phaser 3.90 (build Arcade Physics, licença MIT) — local, sem CDN
 ├── assets/icons/           # Ícones do app (gerados por tools/make-icons.html)
+├── assets/sprites/knight/  # Protagonista: PNGs por camada (manto, escudo, corpo, espada, braço) + knight.json
 ├── src/
 │   ├── config/
 │   │   ├── constants.js    # Física, escudo, vida, pontuação, resolução, paleta
 │   │   ├── equipment.js    # Espadas, melhorias, preços, moedas por inimigo, dificuldade por fase
 │   │   ├── levels.js       # As 3 fases em ASCII + temas visuais
 │   │   └── music.js        # Partituras chiptune
-│   ├── art/                # PIXEL ART (gerada por código, sem arquivos de imagem)
+│   ├── art/                # PIXEL ART desenhada por código
+│   │   ├── knight.js       # Protagonista 32×32: poses, camadas, paleta e composição
 │   │   ├── draw.js         # Utilitários: ASCII → pixels, contorno, espelhamento
-│   │   ├── sprites.js      # Cavaleiro, inimigos, chefe, itens, efeitos
+│   │   ├── sprites.js      # Inimigos, chefe, itens, efeitos, ícones de espada e escudo
 │   │   ├── world.js        # Tilesets, decorações, fundos em parallax
 │   │   ├── font.js         # Fonte bitmap 5×7 com acentos do português
 │   │   └── ui.js           # Painéis e ícones da interface
@@ -129,12 +131,25 @@ fantasy-pixel-adventure/
 │   └── ui/                 # Texto bitmap e botões com navegação por teclado
 ├── tools/
 │   ├── validate-levels.mjs # Valida as fases (dimensões, itens obrigatórios)
+│   ├── build-knight.cjs    # Gera os PNGs + knight.json do protagonista
+│   ├── knight-preview.html # Prévia ampliada de todos os quadros, camadas e espadas
 │   ├── gallery.html        # Galeria de todos os sprites gerados
 │   └── make-icons.html     # Gera os ícones PNG
 └── tests/                  # Testes automatizados com Playwright
 ```
 
-> **Por que não há PNGs de personagens em `/assets`?** Toda a arte é **original e gerada por código** a partir de desenhos em ASCII (`src/art/`). Isso elimina problemas de licença de terceiros, deixa o carregamento quase instantâneo (só código, cerca de 1,2 MB com o Phaser) e facilita ajustes. Para ver todos os sprites, abra `tools/gallery.html`. Se quiser usar imagens próprias no futuro, basta carregá-las no `BootScene` com as mesmas chaves de textura.
+> **Arte original.** Toda a arte é desenhada por código, pixel a pixel (`src/art/`), sem imagens de terceiros. Inimigos, cenários e itens são gerados na hora (carregamento quase instantâneo). Para ver todos os sprites, abra `tools/gallery.html`.
+
+### Protagonista (sprites PNG 32×32)
+
+O cavaleiro é um personagem original de dark fantasy: elmo fechado com visor escuro, armadura de aço envelhecido, ombreiras, manoplas e botas metálicas, manto azul-marinho, túnica branca envelhecida com cruz vermelha, espada ornamentada e escudo de aço escuro.
+
+- **Pixel art nativo**: cada quadro tem exatamente **32×32 px**, desenhado pixel a pixel em `src/art/knight.js` (sem redução de imagem, sem antialiasing). O personagem tem 29 px de altura parado; a origem fica entre os pés (a sola encosta na base do quadro).
+- **Arquivos**: `assets/sprites/knight/knight-{cape,shield,body,sword,arm}.png` (uma faixa de 24 quadros por camada, com transparência) e `knight.json` (tamanho dos quadros, origem, ordem das camadas por quadro, paleta, rampas de cor e animações).
+- **Camadas**: o jogo carrega os PNGs no `BootScene` e monta uma folha por espada, recolorindo só a lâmina. As rampas de cor (`KNIGHT_RAMPS`) permitem trocar no futuro a armadura, a capa, a túnica, a cruz e o escudo sem redesenhar nada (`composeKnightSheet(camadas, quadros, { armor, cape, shield, blade })`).
+- **Animações**: parado (o manto balança), andar, correr (manto esvoaçando), pulo e queda (2 quadros cada, com o manto reagindo), ataque (preparo, golpe, finalização), defesa com o escudo (erguer, manter, impacto), dano e morte (ajoelhar e cair).
+- **Hitbox**: continua 10×18, independente do tamanho visual da espada, do manto e dos efeitos. A física, as colisões e os saltos não mudaram.
+- **Editar**: altere as poses ou a paleta em `src/art/knight.js`, confira em `tools/knight-preview.html` e rode `npm run build:knight` para regravar os PNGs. O teste `tests/knight-sprites.test.cjs` falha se os PNGs ficarem diferentes da arte-fonte.
 
 ### Editando fases
 
@@ -242,6 +257,18 @@ Testes da versão 1.1 (`tests/shield-shop.test.cjs` e `tests/touch-mobile.test.c
 | 15 | Save antigo (v1) migrado sem perder fases, recordes e configurações; save corrompido é saneado | OK |
 | — | "Voltar ao Checkpoint" no game over e dificuldade crescente entre as fases | OK |
 
+Testes do novo protagonista (`tests/knight-sprites.test.cjs`):
+
+| # | Teste | Resultado |
+|---|---|---|
+| 1 | PNGs RGBA com transparência, quadros 32×32, `knight.json` coerente, PNGs idênticos à arte-fonte | OK |
+| 2 | Pixels nítidos (alfa só 0 ou 255) e cores somente da paleta; nada sai do quadro | OK |
+| 3 | Altura de 29 px parado; pés na base do quadro em todas as poses no chão (sem deslocamento) | OK |
+| 4 | Hitbox 10×18 na mesma posição de antes; base da hitbox = base do quadro | OK |
+| 5 | Todas as animações tocam; direita sem espelhar e esquerda espelhada; pulo, queda, ataque com corte e defesa pelos controles | OK |
+| 6 | Escudo à frente na defesa e atrás no ataque; cada espada aparece com sua cor no golpe | OK |
+| 7 | Celular (iPhone 13 paisagem): cavaleiro visível, nítido e fora da área dos botões | OK |
+
 ---
 
 ## Limitações conhecidas
@@ -253,6 +280,7 @@ Testes da versão 1.1 (`tests/shield-shop.test.cjs` e `tests/touch-mobile.test.c
 - Abrir o `index.html` direto do disco (`file://`) não funciona por causa dos módulos ES; use um servidor local ou o GitHub Pages.
 - O atalho `?level=N` só abre fases já desbloqueadas (`&debug` libera todas, útil para testes).
 - As moedas vão para a bolsa assim que são coletadas e são gravadas a cada poucos segundos e nos checkpoints. Repetir uma fase dá as moedas de novo (é assim que se junta dinheiro para itens caros).
+- O visual do cavaleiro (29 px) é mais alto que a hitbox (18 px), que foi mantida para não alterar a física: golpes que passam rente ao topo do elmo não causam dano.
 - Na emulação de toque do Chrome (CDP) não dá para soltar um único dedo sem soltar os outros; os testes simulam isso soltando todos e recolocando os que continuam. Em aparelhos reais cada dedo é independente.
 
 ---

@@ -24,7 +24,7 @@ export class MenuScene extends BaseMenuScene {
     this.tweens.add({ targets: logo, y: 3, duration: 1600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 
     // Personagens decorativos correndo no chão
-    this.hero = this.add.sprite(-30, H - 28, 'knight').play('knight-run');
+    this.hero = this.add.sprite(-30, H - 32, 'knight').play('knight-run');
     this.slime = this.add.sprite(-70, H - 22, 'slime').play('slime-move').setFlipX(true);
 
     const cont = save.continueLevel();

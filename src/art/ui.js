@@ -12,7 +12,8 @@ export function iconSheets() {
   };
   ascii('ic_heart', ['.kk.kk.', 'kHrkrrk', 'kwrrrrk', 'krrrrRk', '.krrRk.', '..kRk..', '...k...']);
   ascii('ic_heart_empty', ['.kk.kk.', 'kdDkDdk', 'kDDDDDk', 'kDDDDDk', '.kDDDk.', '..kDk..', '...k...']);
-  ascii('ic_life', ['..rr....', '.kkkkkk.', 'kwsssssk', 'ksskkkkk', 'kssKaKak', 'kmsssssk', '.kkkkkk.']);
+  // vidas: elmo fechado do cavaleiro
+  ascii('ic_life', ['.kkkkkk.', 'kwwsssmk', 'kwssssmk', 'kKKKKKKk', 'ksmsKsKk', 'kmsssmdk', '.kkkkkk.']);
   ascii('ic_coin', ['.kkkk.', 'kyywYk', 'kywyYk', 'kyyyYk', 'kyyYYk', '.kkkk.']);
   ascii('ic_lock', ['..kkkk..', '.kmkkmk.', '.km..mk.', 'kkkkkkkk', 'kyyyyyyk', 'kyYkkYyk', 'kyYkkYyk', 'kyyyyyyk', 'kYYYYYYk', 'kkkkkkkk']);
   ascii('ic_purse', ['..kkk..', '.kyNyk.', '..kNk..', '.kBNBk.', 'kBNNNBk', 'kBNyNBk', 'kBBNBBk', '.kkkkk.']);

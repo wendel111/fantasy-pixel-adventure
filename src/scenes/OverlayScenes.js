@@ -146,7 +146,7 @@ export class GameOverScene extends OverlayScene {
     const hasCp = this.checkpoint >= 0;
     const t = this.title('Você foi derrotado', 46, COLORS.red);
     this.tweens.add({ targets: t, y: 50, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    this.add.sprite(W / 2, 80, 'knight', 17).setScale(2);
+    this.add.sprite(W / 2, 104, 'knight', 17).setOrigin(0.5, 1).setScale(2);
     this.text(W / 2, 108, `Pontos: ${this.score}`, { color: COLORS.steel });
     this.text(W / 2, 120, 'Suas moedas e equipamentos estão salvos.', { color: COLORS.gold });
     this.text(W / 2, 132, 'Não desista, cavaleiro!', { color: COLORS.white });
@@ -180,14 +180,14 @@ export class EndingScene extends BaseMenuScene {
       'Malvorn, o Rei Lich, foi derrotado',
       'e a maldição deixou o castelo.',
       'O reino está em paz graças a você,',
-      'pequeno cavaleiro!',
+      'nobre cavaleiro!',
     ];
     lines.forEach((l, i) => this.text(W / 2, 64 + i * 12, l, {}));
     const total = Object.values(save.data.levels).reduce((s, l) => s + l.best, 0);
     this.text(W / 2, 122, `Pontuação total (recordes): ${total}`, { color: COLORS.gold });
-    const knight = this.add.sprite(W / 2 - 20, 160, 'knight', 0).setScale(2).play('knight-idle');
-    this.add.image(W / 2 + 24, 158, 'oneup').setScale(2);
-    this.tweens.add({ targets: knight, y: 154, duration: 300, yoyo: true, repeat: -1, repeatDelay: 900 });
+    const knight = this.add.sprite(W / 2 - 20, 184, 'knight', 0).setOrigin(0.5, 1).setScale(2).play('knight-idle');
+    this.add.image(W / 2 + 26, 166, 'oneup').setScale(2);
+    this.tweens.add({ targets: knight, y: 178, duration: 300, yoyo: true, repeat: -1, repeatDelay: 900 });
     this.text(W / 2, 192, 'Obrigado por jogar!', { color: COLORS.lime });
     const b = this.button(W / 2, 218, 'Voltar ao Menu', () => this.go('Menu'), { width: 150 });
     this.nav([b]);

@@ -6,7 +6,7 @@ export const MAX_WIDTH = 560;        // largura lógica máxima (celulares 21:9)
 export const TILE = 16;
 
 export const SAVE_KEY = 'fantasy-pixel-adventure:save:v1';
-export const VERSION = '1.1.0';
+export const VERSION = '1.2.0';
 
 // Paleta base (Sweetie 16 + tons extras) usada por cenas e efeitos.
 export const COLORS = {

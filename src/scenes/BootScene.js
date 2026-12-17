@@ -1,9 +1,14 @@
-// Gera toda a arte em memória (rápido, sem downloads) e abre o menu.
-import { generateAllTextures } from '../systems/TextureFactory.js';
+// Carrega os sprites do protagonista (PNGs) e gera o resto da arte em
+// memória (rápido, sem downloads); depois abre o menu.
+import { generateAllTextures, preloadKnight } from '../systems/TextureFactory.js';
 import { save } from '../systems/SaveSystem.js';
 
 export class BootScene extends Phaser.Scene {
   constructor() { super('Boot'); }
+
+  preload() {
+    preloadKnight(this);
+  }
 
   create() {
     generateAllTextures(this);

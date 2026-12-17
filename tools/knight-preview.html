@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Prévia do cavaleiro — Fantasy Pixel Adventure</title>
+  <style>
+    body { background: #2a2d3e; color: #eee; font-family: monospace; margin: 10px; }
+    .row { margin: 8px 0; }
+    canvas { image-rendering: pixelated; background: repeating-conic-gradient(#4a4f66 0 25%, #555b74 0 50%) 0 0 / 16px 16px; margin-right: 4px; }
+    #clip { color: #ff7a7a; }
+  </style>
+</head>
+<body>
+  <div>Cavaleiro 32×32 — quadros numerados (escala 5×), camadas e espadas. Use ?scale=N.</div>
+  <div id="clip"></div>
+  <div id="out"></div>
+  <script type="module">
+    import { buildKnightLayers, composeKnightSheet, KNIGHT_LAYERS, KNIGHT_FRAME } from '../src/art/knight.js';
+    import { PAL } from '../src/art/draw.js';
+    const q = new URLSearchParams(location.search);
+    const S = +(q.get('scale') || 5);
+    const out = document.getElementById('out');
+    const { layers, frames, clipped } = buildKnightLayers();
+    window.__knight = { clipped, frames };
+    document.getElementById('clip').textContent = clipped.length ? 'FORA DO QUADRO: ' + JSON.stringify(clipped) : 'nenhuma parte fora do quadro';
+    function show(label, sheet, s = S, grid = true) {
+      const n = sheet.width / KNIGHT_FRAME;
+      const div = document.createElement('div'); div.className = 'row';
+      div.innerHTML = `<div>${label}</div>`;
+      const c = document.createElement('canvas');
+      c.width = sheet.width * s + (grid ? n * 2 : 0); c.height = sheet.height * s + (grid ? 10 : 0);
+      const ctx = c.getContext('2d'); ctx.imageSmoothingEnabled = false;
+      for (let i = 0; i < n; i++) {
+        const x = i * (KNIGHT_FRAME * s + (grid ? 2 : 0));
+        ctx.drawImage(sheet, i * KNIGHT_FRAME, 0, KNIGHT_FRAME, KNIGHT_FRAME, x, 0, KNIGHT_FRAME * s, KNIGHT_FRAME * s);
+        if (grid) {
+          ctx.fillStyle = 'rgba(255,255,0,.35)';
+          ctx.fillRect(x + 16 * s, KNIGHT_FRAME * s - 2, 1, 4); // origem
+          ctx.fillStyle = '#ddd'; ctx.font = '9px monospace'; ctx.fillText(i, x + 2, KNIGHT_FRAME * s + 9);
+        }
+      }
+      div.appendChild(c); out.appendChild(div);
+    }
+    const blade = (b) => ({ core: PAL[b.core], edge: PAL[b.edge], guard: PAL[b.guard], guard2: PAL[b.guard2] });
+    const iron = composeKnightSheet(layers, frames, {});
+    const only = q.get('only');
+    if (!only || only === 'iron') show('Ferro (composto)', iron.canvas);
+    if (!only) {
+      show('1× (tamanho real)', iron.canvas, 1, false);
+      show('2×', iron.canvas, 2, false);
+      for (const k of KNIGHT_LAYERS) show('camada: ' + k, layers[k], 2);
+      const B = { frost: { core: 'a', edge: 'c', guard: 'b', guard2: 'n' }, flame: { core: 'O', edge: 'r', guard: 'y', guard2: 'R' }, shock: { core: 'L', edge: 'y', guard: 'V', guard2: 'P' }, legend: { core: 'U', edge: 'V', guard: 'y', guard2: 'Y' } };
+      for (const [k, b] of Object.entries(B)) show(k, composeKnightSheet(layers, frames, { blade: blade(b) }).canvas, 2);
+    }
+    document.body.dataset.ready = '1';
+  </script>
+</body>
+</html>

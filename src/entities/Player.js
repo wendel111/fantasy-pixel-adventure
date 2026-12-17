@@ -19,8 +19,12 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     scene.add.existing(this);
     scene.physics.add.existing(this);
     this.setDepth(10);
+    // Quadros de 32x32 com os pés na base. A hitbox (10x18) é independente do
+    // tamanho visual (elmo, manto, espada); a origem mantém a mesma relação
+    // entre x/y do sprite e a hitbox que existia antes (física inalterada).
+    this.setOrigin(0.5, 20 / 32);
     this.body.setSize(10, 18);
-    this.body.setOffset(11, 6);
+    this.body.setOffset(11, 14);
     this.body.setMaxVelocityY(PHYS.maxFall);
     this.body.setCollideWorldBounds(true);
 

@@ -1,0 +1,288 @@
+{
+  "name": "knight",
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "frames": 24,
+  "origin": {
+    "x": 16,
+    "y": 32,
+    "note": "entre os pés; o contorno da sola ocupa a linha 31 (base do quadro)"
+  },
+  "layers": [
+    {
+      "name": "cape",
+      "file": "knight-cape.png"
+    },
+    {
+      "name": "shield",
+      "file": "knight-shield.png"
+    },
+    {
+      "name": "body",
+      "file": "knight-body.png"
+    },
+    {
+      "name": "sword",
+      "file": "knight-sword.png"
+    },
+    {
+      "name": "arm",
+      "file": "knight-arm.png"
+    }
+  ],
+  "order": "de trás para a frente: cape, shield (se !shieldFront), [sword, arm se armBehind], body, [sword, arm], shield (se shieldFront)",
+  "frameInfo": [
+    {
+      "shieldFront": false,
+      "armBehind": false
+    },
+    {
+      "shieldFront": false,
+      "armBehind": false
+    },
+    {
+      "shieldFront": false,
+      "armBehind": false
+    },
+    {
+      "shieldFront": false,
+      "armBehind": false
+    },
+    {
+      "shieldFront": false,
+      "armBehind": false
+    },
+    {
+      "shieldFront": false,
+      "armBehind": false
+    },
+    {
+      "shieldFront": false,
+      "armBehind": false
+    },
+    {
+      "shieldFront": false,
+      "armBehind": false
+    },
+    {
+      "shieldFront": false,
+      "armBehind": false
+    },
+    {
+      "shieldFront": false,
+      "armBehind": false
+    },
+    {
+      "shieldFront": false,
+      "armBehind": false
+    },
+    {
+      "shieldFront": false,
+      "armBehind": false
+    },
+    {
+      "shieldFront": false,
+      "armBehind": false
+    },
+    {
+      "shieldFront": false,
+      "armBehind": false
+    },
+    {
+      "shieldFront": false,
+      "armBehind": false
+    },
+    {
+      "shieldFront": false,
+      "armBehind": false
+    },
+    {
+      "shieldFront": false,
+      "armBehind": false
+    },
+    {
+      "shieldFront": false,
+      "armBehind": false
+    },
+    {
+      "shieldFront": true,
+      "armBehind": true
+    },
+    {
+      "shieldFront": true,
+      "armBehind": true
+    },
+    {
+      "shieldFront": true,
+      "armBehind": true
+    },
+    {
+      "shieldFront": false,
+      "armBehind": false
+    },
+    {
+      "shieldFront": false,
+      "armBehind": false
+    },
+    {
+      "shieldFront": false,
+      "armBehind": false
+    }
+  ],
+  "palette": {
+    "K": "#0d0e15",
+    "w": "#e9eef2",
+    "l": "#b3bdc6",
+    "m": "#7f8a95",
+    "d": "#525b66",
+    "D": "#333943",
+    "v": "#191c24",
+    "x": "#050609",
+    "C": "#41589a",
+    "c": "#2c3e75",
+    "n": "#1d2a54",
+    "N": "#121a3a",
+    "t": "#e6dec9",
+    "u": "#c2b69b",
+    "U": "#958a72",
+    "r": "#a3263a",
+    "R": "#6a1724",
+    "b": "#6a4428",
+    "B": "#3d2615",
+    "g": "#c29b48",
+    "S": "#6b7480",
+    "s": "#464e5a",
+    "z": "#2b3039",
+    "e": "#f4f4f4",
+    "f": "#94b0c2",
+    "h": "#ffcd75",
+    "H": "#c98a2b",
+    "j": "#6b3e2e"
+  },
+  "ramps": {
+    "armor": [
+      "w",
+      "l",
+      "m",
+      "d",
+      "D"
+    ],
+    "cape": [
+      "C",
+      "c",
+      "n",
+      "N"
+    ],
+    "tunic": [
+      "t",
+      "u",
+      "U"
+    ],
+    "cross": [
+      "r",
+      "R"
+    ],
+    "shield": [
+      "S",
+      "s",
+      "z"
+    ],
+    "blade": {
+      "core": "e",
+      "edge": "f",
+      "guard": "h",
+      "guard2": "H",
+      "grip": "j"
+    }
+  },
+  "animations": {
+    "idle": {
+      "frames": [
+        0,
+        0,
+        1,
+        1,
+        21,
+        21,
+        1,
+        1
+      ],
+      "fps": 4
+    },
+    "walk": {
+      "frames": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "fps": 9
+    },
+    "run": {
+      "frames": [
+        6,
+        7,
+        8,
+        9
+      ],
+      "fps": 13
+    },
+    "jump": {
+      "frames": [
+        10,
+        22
+      ],
+      "fps": 10
+    },
+    "fall": {
+      "frames": [
+        11,
+        23
+      ],
+      "fps": 10
+    },
+    "attack": {
+      "frames": [
+        12,
+        13,
+        13,
+        14
+      ],
+      "fps": 14,
+      "repeat": 0
+    },
+    "hurt": {
+      "frames": [
+        15
+      ],
+      "fps": 1
+    },
+    "death": {
+      "frames": [
+        15,
+        16,
+        16,
+        17
+      ],
+      "fps": 5,
+      "repeat": 0
+    },
+    "guard": {
+      "frames": [
+        18,
+        19
+      ],
+      "fps": 16,
+      "repeat": 0
+    },
+    "block": {
+      "frames": [
+        20,
+        20,
+        19
+      ],
+      "fps": 14,
+      "repeat": 0
+    }
+  }
+}
