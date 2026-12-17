@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="description" content="Fantasy Pixel Adventure — jogo de plataforma medieval em pixel art. Jogue direto no navegador do celular ou computador.">
+  <meta name="theme-color" content="#1a1c2c">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Pixel Adventure">
+  <title>Fantasy Pixel Adventure</title>
+  <meta name="claude:search" content="Jogo de plataforma 2D em pixel art com tema de fantasia medieval. Um cavaleiro atravessa floresta, caverna e castelo, pula, ataca com a espada, coleta moedas e enfrenta um chefe Rei Lich. Controles touch para celular em paisagem e teclado no computador. Plataforma retrô estilo 8/16 bits.">
+  <link rel="icon" type="image/png" href="assets/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <div id="game"></div>
+
+    <!-- Controles de toque (exibidos apenas durante a partida em telas touch) -->
+    <div id="touch-controls" class="hidden" aria-hidden="true">
+      <div class="tc-zone tc-left">
+        <div class="tc-btn" data-action="left" aria-label="Esquerda">
+          <svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path d="M10 3h2v10h-2v-1H9v-1H8v-1H7V9H6V7h1V6h1V5h1V4h1z"/></svg>
+        </div>
+        <div class="tc-btn" data-action="right" aria-label="Direita">
+          <svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path d="M4 3h2v1h1v1h1v1h1v1h1v2H9v1H8v1H7v1H6v1H4z"/></svg>
+        </div>
+      </div>
+      <div class="tc-zone tc-right">
+        <div class="tc-btn tc-attack" data-action="attack" aria-label="Atacar">
+          <svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path d="M12 1h3v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1h1v1h1v1h-1v1H9v-1H8v-1H7v1H6v1H5v1H4v1H2v-1H1v-2h1v-1h1v-1h1v-1h1V9H4V8H3V7h1V6h1v1h1v1h1V7h1V6h1V5h1V4h1V3h1V2h1z"/></svg>
+        </div>
+        <div class="tc-btn tc-jump" data-action="jump" aria-label="Pular">
+          <svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path d="M7 2h2v1h1v1h1v1h1v1h1v2h-3v6H6V8H3V6h1V5h1V4h1V3h1z"/></svg>
+        </div>
+      </div>
+    </div>
+
+    <!-- Aviso de orientação (não bloqueante) -->
+    <div id="rotate-overlay" class="hidden">
+      <div class="rotate-box">
+        <div class="rotate-phone"></div>
+        <p>Gire o aparelho para jogar na horizontal</p>
+        <button id="rotate-continue" type="button">Jogar assim mesmo</button>
+      </div>
+    </div>
+
+    <div id="loading">Carregando...</div>
+  </div>
+
+  <noscript>Este jogo precisa de JavaScript habilitado.</noscript>
+  <script src="lib/phaser.min.js"></script>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

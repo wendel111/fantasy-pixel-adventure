@@ -1,0 +1,17 @@
+{
+  "name": "fantasy-pixel-adventure",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Jogo de plataforma 2D em pixel art (Phaser 3) para navegador, focado em celulares.",
+  "scripts": {
+    "start": "python3 -m http.server 8080",
+    "serve": "npx --yes http-server -p 8080 -c-1 .",
+    "validate": "node tools/validate-levels.mjs",
+    "test": "node tools/validate-levels.mjs && node tests/run-all.cjs"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "playwright": "^1.49.0"
+  }
+}

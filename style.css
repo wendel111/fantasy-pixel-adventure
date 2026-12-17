@@ -1,0 +1,195 @@
+/* Fantasy Pixel Adventure — layout em tela cheia, controles touch e avisos */
+
+:root {
+  --btn: clamp(58px, 19vh, 96px);
+  --gap: clamp(8px, 2.2vh, 16px);
+  --edge: clamp(10px, 3vh, 24px);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0d0e17;
+  color: #f4f4f4;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* Evita gestos do navegador (rolagem, zoom, seleção, menu de toque longo) */
+  touch-action: none;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #0d0e17;
+}
+
+#game {
+  position: absolute;
+  inset: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+#game canvas {
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  touch-action: none;
+}
+
+/* ---------------------------------------------------------------- controles touch */
+#touch-controls {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+#touch-controls.hidden { display: none; }
+
+.tc-zone {
+  position: absolute;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--gap);
+  pointer-events: auto;
+  touch-action: none;
+  padding: calc(var(--edge) * 1.5) var(--edge) calc(var(--edge) + env(safe-area-inset-bottom));
+}
+
+.tc-left {
+  left: 0;
+  padding-left: calc(var(--edge) + env(safe-area-inset-left));
+}
+
+.tc-right {
+  right: 0;
+  padding-right: calc(var(--edge) + env(safe-area-inset-right));
+}
+
+.tc-btn {
+  width: var(--btn);
+  height: var(--btn);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 22%;
+  background: rgba(26, 28, 44, 0.42);
+  border: 3px solid rgba(255, 205, 117, 0.55);
+  box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.35), 0 2px 0 rgba(0, 0, 0, 0.4);
+  transition: transform 40ms, background-color 40ms;
+}
+
+.tc-btn svg {
+  width: 52%;
+  height: 52%;
+  fill: rgba(244, 244, 244, 0.85);
+  pointer-events: none;
+}
+
+.tc-btn.active {
+  background: rgba(255, 205, 117, 0.45);
+  border-color: rgba(255, 236, 190, 0.95);
+  transform: scale(0.93);
+}
+
+.tc-jump {
+  width: calc(var(--btn) * 1.12);
+  height: calc(var(--btn) * 1.12);
+}
+
+.tc-attack {
+  margin-bottom: calc(var(--btn) * 0.45);
+  border-color: rgba(177, 62, 83, 0.75);
+}
+
+.tc-attack.active { background: rgba(177, 62, 83, 0.55); }
+
+/* ---------------------------------------------------------------- aviso de orientação */
+#rotate-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(13, 14, 23, 0.96);
+  text-align: center;
+  touch-action: manipulation;
+}
+
+#rotate-overlay.hidden { display: none; }
+
+.rotate-box { padding: 24px; max-width: 320px; }
+
+.rotate-box p {
+  font-size: 18px;
+  line-height: 1.4;
+  margin: 18px 0 22px;
+  color: #ffcd75;
+}
+
+.rotate-phone {
+  width: 56px;
+  height: 92px;
+  margin: 0 auto;
+  border: 5px solid #f4f4f4;
+  border-radius: 10px;
+  position: relative;
+  animation: rotate-phone 2s ease-in-out infinite;
+}
+
+.rotate-phone::after {
+  content: '';
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+  background: #f4f4f4;
+}
+
+@keyframes rotate-phone {
+  0%, 20% { transform: rotate(0deg); }
+  50%, 80% { transform: rotate(-90deg); }
+  100% { transform: rotate(0deg); }
+}
+
+#rotate-continue {
+  font: inherit;
+  font-size: 15px;
+  padding: 12px 20px;
+  color: #1a1c2c;
+  background: #ffcd75;
+  border: 3px solid #1a1c2c;
+  border-radius: 6px;
+  box-shadow: 0 3px 0 #c98a2b;
+  cursor: pointer;
+}
+
+/* ---------------------------------------------------------------- carregamento */
+#loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  letter-spacing: 2px;
+  color: #ffcd75;
+  z-index: 5;
+}

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Galeria de sprites — Fantasy Pixel Adventure</title>
+  <style>
+    body { background: #2a2d3e; color: #eee; font-family: monospace; margin: 12px; }
+    .item { display: inline-block; margin: 6px; padding: 6px; background: #3a3f58; vertical-align: top; }
+    .item div { font-size: 11px; margin-bottom: 4px; }
+    canvas { image-rendering: pixelated; background: repeating-conic-gradient(#555 0 25%, #666 0 50%) 0 0 / 8px 8px; }
+  </style>
+</head>
+<body>
+  <h3>Texturas geradas por código (escala 3×)</h3>
+  <div id="out"></div>
+  <script src="../lib/phaser.min.js"></script>
+  <script type="module">
+    import { generateAllTextures } from '../src/systems/TextureFactory.js';
+    class G extends Phaser.Scene {
+      create() {
+        generateAllTextures(this);
+        const out = document.getElementById('out');
+        const skip = (k) => k.startsWith('__') || k.startsWith('bg_');
+        const only = new URLSearchParams(location.search).get('only');
+        for (const key of this.textures.getTextureKeys()) {
+          if (skip(key) || (only && !key.includes(only))) continue;
+          const src = this.textures.get(key).getSourceImage();
+          const s = key.startsWith('font') ? 2 : 3;
+          const c = document.createElement('canvas');
+          c.width = src.width * s; c.height = src.height * s;
+          const ctx = c.getContext('2d');
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(src, 0, 0, c.width, c.height);
+          const d = document.createElement('div');
+          d.className = 'item';
+          d.innerHTML = `<div>${key} (${src.width}×${src.height})</div>`;
+          d.appendChild(c);
+          out.appendChild(d);
+        }
+        document.body.dataset.ready = '1';
+      }
+    }
+    new Phaser.Game({ type: Phaser.CANVAS, width: 10, height: 10, parent: null, scene: G, audio: { noAudio: true }, banner: false });
+  </script>
+</body>
+</html>

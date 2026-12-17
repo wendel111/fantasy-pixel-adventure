@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Gerador de ícones — Fantasy Pixel Adventure</title>
+  <style>body { background: #222; color: #eee; font-family: monospace; } canvas { margin: 8px; image-rendering: pixelated; }</style>
+</head>
+<body>
+  <p>Ícones gerados a partir do sprite do cavaleiro. Clique com o botão direito para salvar em assets/icons/.</p>
+  <div id="out"></div>
+  <script type="module">
+    import { knightSheet } from '../src/art/sprites.js';
+    import { PAL } from '../src/art/draw.js';
+    const sheet = knightSheet();
+    // Cria um ícone quadrado: fundo noturno, moldura dourada e o cavaleiro atacando.
+    function icon(size) {
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      const ctx = c.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      const u = size / 32;
+      ctx.fillStyle = PAL.k; ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = PAL.n; ctx.fillRect(u * 2, u * 2, size - u * 4, size - u * 4);
+      ctx.fillStyle = PAL.b; ctx.fillRect(u * 2, u * 2, size - u * 4, u * 14);
+      ctx.fillStyle = PAL.g; ctx.fillRect(u * 2, u * 25, size - u * 4, u * 5);
+      ctx.fillStyle = PAL.l; ctx.fillRect(u * 2, u * 25, size - u * 4, u);
+      ctx.strokeStyle = PAL.y; ctx.lineWidth = u; ctx.strokeRect(u * 1.5, u * 1.5, size - u * 3, size - u * 3);
+      // quadro 13 = golpe de espada
+      ctx.drawImage(sheet.canvas, 13 * 32, 0, 32, 24, u * -1, u * 1, 32 * u, 24 * u);
+      return c;
+    }
+    const out = document.getElementById('out');
+    window.icons = {};
+    for (const s of [192, 512]) {
+      const c = icon(s);
+      out.appendChild(c);
+      window.icons[s] = c.toDataURL('image/png');
+    }
+    document.body.dataset.ready = '1';
+  </script>
+</body>
+</html>
