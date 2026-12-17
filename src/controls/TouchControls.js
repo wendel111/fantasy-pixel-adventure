@@ -1,6 +1,6 @@
 // Controles virtuais em DOM, sobrepostos ao canvas.
 //
-// Cada "zona" (esquerda: direcional; direita: pular/atacar) rastreia vários
+// Cada "zona" (esquerda: direcional; direita: pular/atacar/escudo) rastreia vários
 // dedos de forma independente via Pointer Events. Cada dedo é associado ao
 // botão mais próximo do ponto tocado, então:
 //   - toques simultâneos funcionam (andar + pular + atacar);
@@ -15,7 +15,7 @@ export function isTouchDevice() {
 
 class TouchControls {
   constructor() {
-    this.state = { left: false, right: false, jump: false, attack: false };
+    this.state = { left: false, right: false, jump: false, attack: false, shield: false };
     this.presses = { jump: 0, attack: 0 };
     this.pointers = new Map(); // pointerId -> { zone, action }
     this.root = null;
@@ -27,6 +27,8 @@ class TouchControls {
     if (!this.root) return;
     this.zones = [...this.root.querySelectorAll('.tc-zone')];
     this.buttons = [...this.root.querySelectorAll('.tc-btn')];
+    this.byAction = Object.fromEntries(this.buttons.map((b) => [b.dataset.action, b]));
+    this.shieldBtn = this.byAction.shield || null;
 
     for (const zone of this.zones) {
       zone.addEventListener('pointerdown', (e) => this.onDown(e, zone));
@@ -79,10 +81,27 @@ class TouchControls {
       const r = btn.getBoundingClientRect();
       const cx = r.left + r.width / 2;
       const cy = r.top + r.height / 2;
-      const d = (x - cx) ** 2 + (y - cy) ** 2;
+      // Distância relativa ao raio: botões maiores (pular) "atraem" proporcionalmente.
+      const d = Math.hypot(x - cx, y - cy) / (r.width / 2);
       if (d < bestD) { bestD = d; best = btn.dataset.action; }
     }
     return best;
+  }
+
+  /** Atualiza o anel de resistência do escudo (0..1) e o estado "quebrado". */
+  setShieldMeter(ratio, broken) {
+    if (!this.shieldBtn) return;
+    const r = Math.round(Phaser.Math.Clamp(ratio, 0, 1) * 50) / 50;
+    if (r !== this.lastRatio) { this.shieldBtn.style.setProperty('--stamina', String(r)); this.lastRatio = r; }
+    if (broken !== this.lastBroken) { this.shieldBtn.classList.toggle('broken', broken); this.lastBroken = broken; }
+  }
+
+  pulse(action) {
+    const b = this.byAction?.[action];
+    if (!b) return;
+    b.classList.remove('pulse');
+    void b.offsetWidth; // reinicia a animação CSS
+    b.classList.add('pulse');
   }
 
   onDown(e, zone) {
@@ -91,6 +110,7 @@ class TouchControls {
     const action = this.actionAt(zone, e.clientX, e.clientY);
     this.pointers.set(e.pointerId, { zone, action });
     if (action === 'jump' || action === 'attack') this.presses[action]++;
+    if (action) this.pulse(action);
     this.recompute();
   }
 
@@ -101,6 +121,7 @@ class TouchControls {
     if (action !== p.action) {
       // Deslizar até o botão de pular/atacar também conta como um toque novo.
       if ((action === 'jump' || action === 'attack') && action !== p.action) this.presses[action]++;
+      if (action) this.pulse(action);
       p.action = action;
       this.recompute();
     }
@@ -118,7 +139,7 @@ class TouchControls {
   }
 
   recompute() {
-    const s = { left: false, right: false, jump: false, attack: false };
+    const s = { left: false, right: false, jump: false, attack: false, shield: false };
     for (const p of this.pointers.values()) if (p.action) s[p.action] = true;
     this.state = s;
     if (this.buttons) {

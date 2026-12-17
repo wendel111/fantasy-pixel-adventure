@@ -9,6 +9,7 @@ import { HowToScene } from './src/scenes/HowToScene.js';
 import { GameScene } from './src/scenes/GameScene.js';
 import { HUDScene } from './src/scenes/HUDScene.js';
 import { PauseScene, LevelCompleteScene, GameOverScene, EndingScene } from './src/scenes/OverlayScenes.js';
+import { ShopScene } from './src/scenes/ShopScene.js';
 import { audio } from './src/systems/AudioSystem.js';
 import { input } from './src/controls/InputController.js';
 import { touchControls, isTouchDevice } from './src/controls/TouchControls.js';
@@ -45,15 +46,17 @@ const config = {
   fps: { target: 60 },
   disableContextMenu: true,
   scene: [BootScene, MenuScene, LevelSelectScene, SettingsScene, HowToScene, GameScene, HUDScene,
-    PauseScene, LevelCompleteScene, GameOverScene, EndingScene],
+    PauseScene, ShopScene, LevelCompleteScene, GameOverScene, EndingScene],
 };
 
-input.init();
 touchControls.init();
 audio.attachUnlock();
 
 const game = new Phaser.Game(config);
 window.__phaser = game;
+// O teclado do jogo é registrado DEPOIS do Phaser: assim o Phaser (menus, loja)
+// recebe as setas/espaço antes de o InputController bloquear a rolagem da página.
+game.events.once('ready', () => input.init());
 
 // ---------------------------------------------------------------- redimensionamento
 let resizeTimer = null;

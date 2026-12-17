@@ -7,7 +7,7 @@ let fails = 0;
   const page = await browser.newPage({ viewport: { width: 844, height: 390 } });
   page.on('pageerror', e => console.log('PAGEERROR', e.message));
   const ev = (fn, a) => page.evaluate(fn, a);
-  const load = async (lvl) => { await page.goto(BASE + '?debug&level=' + lvl); await page.waitForFunction(() => window.__game && window.__game.player); await page.waitForTimeout(300); await ev(() => { window.__game.enemies.getChildren().forEach(e => e.destroy()); }); };
+  const load = async (lvl) => { await page.goto(BASE + '?debug&level=' + lvl); await page.waitForFunction(() => window.__game && window.__game.player); await page.waitForTimeout(300); await ev(() => { window.__game.enemies.getChildren().slice().forEach(e => e.destroy()); }); };
   // Anda para a direita a partir de startCol e pula quando o corpo chega à borda (edgeX).
   async function jumpTest(name, lvl, startCol, startRow, edgeX, expectBottom, minX, opts = {}) {
     await load(lvl);

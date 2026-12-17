@@ -6,7 +6,7 @@ export const MAX_WIDTH = 560;        // largura lógica máxima (celulares 21:9)
 export const TILE = 16;
 
 export const SAVE_KEY = 'fantasy-pixel-adventure:save:v1';
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 
 // Paleta base (Sweetie 16 + tons extras) usada por cenas e efeitos.
 export const COLORS = {
@@ -23,26 +23,39 @@ export const PHYS = {
   runSpeed: 148,
   runAfter: 0.4,        // segundos segurando a direção para começar a correr
   accelGround: 1100,
-  accelAir: 750,
+  accelAir: 820,       // mais controle no ar (saltos mais tolerantes)
   decelGround: 1300,
   decelAir: 500,
-  jumpVelocity: 335,    // ~3.6 tiles de altura
+  jumpVelocity: 342,    // ~3.7 tiles de altura
   jumpCut: 0.45,        // soltar o pulo cedo reduz a altura
-  coyoteTime: 0.1,
-  jumpBuffer: 0.13,
+  coyoteTime: 0.13,     // tolerância para pular logo após sair da borda
+  jumpBuffer: 0.16,
   maxFall: 430,
   stompBounce: 250,
 };
 
 export const PLAYER = {
-  maxHp: 3,
-  lives: 3,
-  invulnerable: 1.3,
+  maxHp: 4,             // corações (era 3) — +1 com o Amuleto da Vida
+  lives: 4,             // vidas (era 3)
+  invulnerable: 1.7,    // invencibilidade após dano (era 1.3 s)
   hurtLock: 0.3,
   attackDuration: 0.3,
   attackCooldown: 0.34,
   attackActiveFrom: 0.06, // janela em que a espada causa dano (s desde o início)
   attackActiveTo: 0.2,
+};
+
+// Escudo: resistência (stamina) consumida ao bloquear.
+export const SHIELD = {
+  max: 100,
+  holdDrain: 4,         // por segundo, só por manter a defesa erguida
+  blockCost: { contact: 22, shot: 16, heavy: 34 }, // por golpe bloqueado
+  regen: 30,            // por segundo quando não está defendendo
+  regenDelay: 0.6,      // espera após soltar antes de recuperar
+  brokenUntil: 45,      // quebrado: só volta a funcionar ao recuperar até aqui
+  moveFactor: 0.35,     // velocidade de caminhada defendendo
+  blockGrace: 0.3,      // após um bloqueio, golpes frontais seguintes não custam
+  knockback: 90,
 };
 
 export const SCORE = {

@@ -48,7 +48,7 @@ export class MovingPlatform extends Phaser.Physics.Arcade.Image {
 
 /** Barra de fogo giratória presa a um bloco. */
 export class FireBar {
-  constructor(scene, cx, cy, { count = 5, spacing = 10, speed = 1.7, dir = 1 } = {}) {
+  constructor(scene, cx, cy, { count = 4, spacing = 10, speed = 1.4, dir = 1 } = {}) {
     this.scene = scene;
     this.cx = cx;
     this.cy = cy;
@@ -103,7 +103,7 @@ export class Stalactite extends Phaser.Physics.Arcade.Sprite {
     if (this.state === 'idle') {
       if (Math.abs(p.x - this.x) < 26 && p.y > this.y && p.y - this.y < 180) {
         this.state = 'shaking';
-        this.timer = 0.4;
+        this.timer = 0.65; // aviso mais longo (era 0.4 s)
         audio.sfx('shake');
       }
     } else if (this.state === 'shaking') {

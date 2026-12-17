@@ -12,6 +12,7 @@ import { input } from '../controls/InputController.js';
 import { touchControls } from '../controls/TouchControls.js';
 import { audio } from '../systems/AudioSystem.js';
 import { save } from '../systems/SaveSystem.js';
+import { DIFFICULTY, ENEMY_COINS, BOSS_COINS } from '../config/equipment.js';
 
 const rectsOverlap = (a, b) => a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
 
@@ -22,6 +23,8 @@ export class GameScene extends Phaser.Scene {
     this.levelIndex = Phaser.Math.Clamp(data?.level ?? 0, 0, LEVELS.length - 1);
     this.def = LEVELS[this.levelIndex];
     this.theme = THEMES[this.def.theme];
+    // Recomeçar do último checkpoint (após "Tentar do checkpoint" no game over).
+    this.startCheckpoint = Number.isInteger(data?.checkpoint) ? data.checkpoint : -1;
   }
 
   create() {
@@ -34,6 +37,8 @@ export class GameScene extends Phaser.Scene {
     this.gameOver = false;
     this.bossStarted = false;
     this.bossDefeated = false;
+    this.difficulty = DIFFICULTY[this.levelIndex] || DIFFICULTY[DIFFICULTY.length - 1];
+    const maxHp = PLAYER.maxHp + (save.hasUpgrade('heart_plus') ? 1 : 0);
     this.state = {
       levelIndex: this.levelIndex,
       levelName: this.def.name,
@@ -41,9 +46,12 @@ export class GameScene extends Phaser.Scene {
       coins: 0,
       totalCoins: lvl.entities.filter((e) => e.type === 'C').length,
       lives: PLAYER.lives,
-      hp: PLAYER.maxHp,
-      maxHp: PLAYER.maxHp,
+      hp: maxHp,
+      maxHp,
       boss: null,
+      wallet: save.wallet,               // moedas para gastar na loja
+      shield: { ratio: 1, broken: false, guarding: false },
+      nearShop: false,
     };
     save.setLastLevel(this.levelIndex + 1);
 
@@ -62,12 +70,25 @@ export class GameScene extends Phaser.Scene {
     this.firebars = [];
     this.stalactites = [];
     this.bossMinions = [];
+    this.playerShots = [];
+    this.merchant = null;
+    this.safeZone = null;
     this.spawnEntities();
+    this.checkpoints.sort((a, b) => a.x - b.x);
+    this.checkpointIndex = -1;
 
     const start = lvl.entities.find((e) => e.type === '@') || { x: 32, y: 13 * TILE };
-    this.player = new Player(this, start.x, start.y - 12);
+    this.player = new Player(this, start.x, start.y - 12, { sword: save.equipped, shieldPlus: save.hasUpgrade('shield_plus') });
     this.checkpoint = { x: start.x, y: start.y - 12 };
     this.lastSafe = { x: start.x, y: start.y - 12 };
+    if (this.startCheckpoint >= 0 && this.checkpoints[this.startCheckpoint]) {
+      this.checkpoints.slice(0, this.startCheckpoint + 1).forEach((cp) => { cp.activated = true; cp.play('checkpoint-on'); });
+      const cp = this.checkpoints[this.startCheckpoint];
+      this.checkpointIndex = this.startCheckpoint;
+      this.checkpoint = { x: cp.x, y: cp.y - 2 };
+      this.lastSafe = { ...this.checkpoint };
+      this.player.respawn(this.checkpoint.x, this.checkpoint.y);
+    }
 
     // Colisões
     this.physics.add.collider(this.player, this.layer);
@@ -92,7 +113,10 @@ export class GameScene extends Phaser.Scene {
       touchControls.setGameplayActive(true);
       input.reset();
       audio.duck(false);
+      this.applyEquipment();
     });
+    // Moedas são gravadas em lotes (não a cada moeda) e em momentos seguros.
+    this.time.addEvent({ delay: 5000, loop: true, callback: () => save.flush() });
     this.onHidden = () => { if (this.scene.isActive()) this.pauseGame(); };
     this.game.events.on('hidden', this.onHidden);
     this.game.events.on('blur', this.onHidden);
@@ -106,6 +130,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   cleanup() {
+    save.flush();
     this.game.events.off('hidden', this.onHidden);
     this.game.events.off('blur', this.onHidden);
     this.firebars.forEach((f) => f.destroy());
@@ -199,6 +224,7 @@ export class GameScene extends Phaser.Scene {
         case 'B':
           this.boss = new LichBoss(this, e.x, e.y - 40, this.lvl.arena);
           break;
+        case 'S': this.spawnMerchant(e.x + 8, e.y); break;
         case 'd': {
           const [key, oy] = th.decor[(e.col * 7 + e.row * 3 + decorN++) % th.decor.length];
           const img = this.add.sprite(e.x, e.y + oy, key, 0).setOrigin(0.5, 1).setDepth(2);
@@ -227,6 +253,59 @@ export class GameScene extends Phaser.Scene {
         this.lavaSprites.push(ts);
       }
     }
+  }
+
+  /** Barraca do mercador + área segura ao redor (inimigos não entram). */
+  spawnMerchant(x, footY) {
+    const stall = this.add.image(x, footY, 'stall').setOrigin(0.5, 1).setDepth(3);
+    // O mercador fica de pé ao lado da barraca, voltado para o jogador.
+    const npc = this.add.sprite(x + 40, footY, 'merchant', 0).setOrigin(0.5, 1).setDepth(4).setFlipX(true);
+    npc.play('merchant-idle');
+    const bubble = this.add.sprite(x + 40, footY - 32, 'talk', 0).setDepth(14).setVisible(false);
+    bubble.play('talk-bob');
+    // Centro da área de interação: entre a barraca e o mercador.
+    this.merchant = { x: x + 16, y: footY, stall, npc, bubble };
+    this.safeZone = { left: -64, right: x + 80 };
+  }
+
+  inSafeZone(x) {
+    return !!this.safeZone && x >= this.safeZone.left && x <= this.safeZone.right;
+  }
+
+  nearMerchant() {
+    const m = this.merchant;
+    if (!m) return false;
+    const p = this.player;
+    // Da frente da barraca até logo depois do mercador.
+    return p.x > m.stall.x - 62 && p.x < m.npc.x + 26 && Math.abs(p.body.bottom - m.y) < 24;
+  }
+
+  /** Abre a loja (pausa a fase com segurança: física, inimigos e controles). */
+  openShop() {
+    if (!this.merchant || this.finished || this.gameOver || this.player.dead || !this.scene.isActive()) return;
+    if (!this.nearMerchant()) return;
+    save.flush();
+    audio.sfx('confirm');
+    audio.duck(true);
+    this.player.body.setVelocity(0, 0);
+    this.scene.pause();
+    this.scene.launch('Shop', { level: this.levelIndex });
+    this.scene.bringToTop('Shop');
+  }
+
+  /** Reaplica espada e melhorias (após a loja). */
+  applyEquipment() {
+    const p = this.player;
+    if (!p) return;
+    if (p.sword.id !== save.equipped) p.setSword(save.equipped);
+    const maxHp = PLAYER.maxHp + (save.hasUpgrade('heart_plus') ? 1 : 0);
+    if (maxHp > this.state.maxHp) { this.state.hp += maxHp - this.state.maxHp; this.state.maxHp = maxHp; }
+    if (save.hasUpgrade('shield_plus') && p.shieldMax < 150) {
+      p.shieldMax = 150;
+      p.shieldRegen = 42;
+      p.stamina = p.shieldMax;
+    }
+    this.state.wallet = save.wallet;
   }
 
   spawnEnemy(type, x, y, opts = {}) {
@@ -290,19 +369,25 @@ export class GameScene extends Phaser.Scene {
     if (this.lavaSprites) for (const l of this.lavaSprites) l.tilePositionX += dt * 8;
 
     this.platforms.getChildren().forEach((pl) => pl.update());
-    this.enemies.getChildren().forEach((e) => e.update(time, dt));
+    this.enemies.getChildren().forEach((e) => {
+      e.tickStatus?.(dt);
+      if (e.active) e.update(time, dt * (e.timeFactor ?? 1));
+    });
     this.stalactites = this.stalactites.filter((s) => s.active);
     this.stalactites.forEach((s) => s.update(time, dt));
     this.firebars.forEach((f) => f.update(dt));
     if (this.boss) this.boss.update(time, dt);
     this.updateShots(dt);
+    this.updateShieldUI();
+    this.updateMerchant(inp);
 
-    if (p.dead || this.finished) return;
+    if (p.dead || this.finished) { this.updatePlayerShots(dt); return; }
 
     const body = p.body;
     const pr = new Phaser.Geom.Rectangle(body.left + 1, body.top + 2, body.width - 2, body.height - 2);
 
     this.checkSword(p);
+    this.updatePlayerShots(dt); // depois da espada: o golpe tem prioridade sobre a onda de luz
     this.checkItems(pr);
     this.checkHazards(pr);
     this.checkCheckpoints(pr);
@@ -325,8 +410,10 @@ export class GameScene extends Phaser.Scene {
       if (!e.alive || e.lastSwing === p.swingId) continue;
       if (rectsOverlap(rect, e.body)) {
         e.lastSwing = p.swingId;
-        e.hit(1, p.x);
-        this.fx.sparkle(e.x, e.y, COLORS.white, 4);
+        this.playerShots.forEach((w) => { if (w.swingId === p.swingId) w.hitIds.add(e); });
+        e.hit(p.damage, p.x);
+        this.fx.sparkle(e.x, e.y, p.sword.slash, 4);
+        if (e.alive) this.applySwordEffect(e);
         this.hitStop(40);
       }
     }
@@ -339,7 +426,14 @@ export class GameScene extends Phaser.Scene {
     }
     if (this.boss && this.boss.body.enable && this.boss.lastSwing !== p.swingId && rectsOverlap(rect, this.boss.body)) {
       this.boss.lastSwing = p.swingId;
-      const res = this.boss.takeHit(p.x);
+      this.playerShots.forEach((w) => { if (w.swingId === p.swingId) w.hitIds.add(this.boss); });
+      const fx = p.sword.effect;
+      const burnProc = fx?.type === 'burn' && this.boss.vulnerable && Math.random() < fx.chance;
+      const res = this.boss.takeHit(p.x, p.damage + (burnProc ? fx.tickDamage : 0));
+      if (res === 'hit') {
+        if (burnProc) this.effectPopup(this.boss.x, this.boss.y - 30, 'QUEIMANDO!', COLORS.orange, 'burn');
+        this.applySwordEffect(this.boss, true);
+      }
       if (res === 'blocked') {
         this.fx.sparkle(rect.centerX, rect.centerY, COLORS.aqua, 6);
         p.body.setVelocityX(-p.facing * 120);
@@ -348,6 +442,147 @@ export class GameScene extends Phaser.Scene {
       }
       this.state.boss = { name: BOSS_NAME, hp: Math.max(0, this.boss.hp), max: this.boss.maxHp };
     }
+  }
+
+  // ------------------------------------------------------------------ poderes das espadas
+  effectPopup(x, y, text, color, sound) {
+    this.fx.popup(x, y, text, color);
+    if (sound) audio.sfx(sound);
+  }
+
+  /** Rola a chance do efeito da espada equipada e aplica no alvo. */
+  applySwordEffect(target, isBoss = false) {
+    const fx = this.player.sword.effect;
+    if (!fx || fx.type === 'legend') return;
+    if (Math.random() >= fx.chance) return;
+    if (fx.type === 'burn' && !isBoss) {
+      target.applyBurn(fx);
+      this.effectPopup(target.x, target.y - 14, 'QUEIMANDO!', COLORS.orange, 'burn');
+      this.fx.burst(target.x, target.y, 0xef7d57, 6);
+    } else if (fx.type === 'slow') {
+      target.applySlow(fx);
+      this.effectPopup(target.x, target.y - (isBoss ? 30 : 14), 'CONGELADO!', COLORS.aqua, 'freeze');
+      this.fx.burst(target.x, target.y, 0xbff6ff, 6);
+    } else if (fx.type === 'shock') {
+      if (isBoss) {
+        if (target.applyShock(fx)) this.effectPopup(target.x, target.y - 30, 'CHOQUE!', 0xfff27a, 'zap');
+        return;
+      }
+      target.applyShock(fx);
+      this.effectPopup(target.x, target.y - 14, 'CHOQUE!', 0xfff27a, 'zap');
+      // O raio salta para o inimigo vivo mais próximo.
+      let best = null;
+      let bestD = fx.chainRange;
+      for (const e of this.enemies.getChildren()) {
+        if (e === target || !e.alive) continue;
+        const d = Phaser.Math.Distance.Between(target.x, target.y, e.x, e.y);
+        if (d < bestD) { bestD = d; best = e; }
+      }
+      if (best) {
+        this.lightning(target.x, target.y - 4, best.x, best.y - 4);
+        best.hit(fx.chainDamage, target.x);
+        if (best.alive) best.applyShock({ stun: fx.stun * 0.6 });
+      }
+    }
+  }
+
+  /** Raio em zigue-zague entre dois pontos (some rapidamente). */
+  lightning(x0, y0, x1, y1) {
+    const g = this.add.graphics().setDepth(21);
+    const pts = [[x0, y0]];
+    const n = 5;
+    for (let i = 1; i < n; i++) {
+      const t = i / n;
+      pts.push([x0 + (x1 - x0) * t + Phaser.Math.Between(-4, 4), y0 + (y1 - y0) * t + Phaser.Math.Between(-6, 6)]);
+    }
+    pts.push([x1, y1]);
+    g.lineStyle(3, 0xffcd75, 0.6);
+    g.strokePoints(pts.map(([x, y]) => ({ x, y })));
+    g.lineStyle(1, 0xffffff, 1);
+    g.strokePoints(pts.map(([x, y]) => ({ x, y })));
+    this.tweens.add({ targets: g, alpha: 0, duration: 220, onComplete: () => g.destroy() });
+  }
+
+  /** Chamado pelo Player no início do golpe: a Espada Lendária solta uma onda de luz. */
+  onPlayerSwing(p) {
+    const fx = p.sword.effect;
+    if (fx?.type !== 'legend') return;
+    const w = this.physics.add.sprite(p.x + p.facing * 12, p.y, 'lightwave', 0).setDepth(11);
+    w.body.setAllowGravity(false);
+    w.body.setSize(8, 16);
+    w.setFlipX(p.facing < 0);
+    w.play('lightwave-fly');
+    const speed = 240;
+    w.body.setVelocityX(p.facing * speed);
+    w.life = fx.waveRange / speed;
+    // A onda ignora quem a própria espada já atingiu neste golpe.
+    w.swingId = p.swingId;
+    w.hitIds = new Set(this.enemies.getChildren().filter((e) => e.lastSwing === p.swingId));
+    if (this.boss && this.boss.lastSwing === p.swingId) w.hitIds.add(this.boss);
+    w.damage = fx.waveDamage;
+    this.playerShots.push(w);
+    audio.sfx('wave');
+  }
+
+  updatePlayerShots(dt) {
+    for (const w of this.playerShots) {
+      if (!w.active) continue;
+      w.life -= dt;
+      w.setAlpha(Math.min(1, w.life * 6));
+      if (w.life <= 0 || this.isSolidAt(w.x + Math.sign(w.body.velocity.x) * 4, w.y)) { w.destroy(); continue; }
+      if (Math.random() < dt * 20) this.fx.sparkle(w.x, w.y + Phaser.Math.Between(-6, 6), 0xffcd75, 1);
+      for (const e of this.enemies.getChildren()) {
+        if (!e.alive || w.hitIds.has(e)) continue;
+        if (rectsOverlap(w.body, e.body)) {
+          w.hitIds.add(e);
+          e.hit(w.damage, w.x);
+          this.fx.sparkle(e.x, e.y, 0xffcd75, 5);
+        }
+      }
+      for (const s of this.shots.getChildren()) {
+        if (s.destructible && !s.dying && rectsOverlap(w.body, s.body)) { this.addScore(SCORE.projectile, s.x, s.y); this.explodeShot(s); }
+      }
+      const b = this.boss;
+      if (b && b.body.enable && !w.hitIds.has(b) && rectsOverlap(w.body, b.body)) {
+        w.hitIds.add(b);
+        const res = b.takeHit(w.x, w.damage);
+        if (res === 'blocked') this.fx.sparkle(w.x, w.y, COLORS.aqua, 5);
+        this.state.boss = b.hp > 0 ? { name: BOSS_NAME, hp: Math.max(0, b.hp), max: b.maxHp } : null;
+      }
+    }
+    this.playerShots = this.playerShots.filter((w) => w.active);
+  }
+
+  // ------------------------------------------------------------------ escudo e mercador (UI)
+  updateShieldUI() {
+    const p = this.player;
+    const sh = this.state.shield;
+    sh.ratio = p.shieldRatio;
+    sh.broken = p.shieldBroken;
+    sh.guarding = p.guarding;
+    touchControls.setShieldMeter(sh.ratio, sh.broken);
+  }
+
+  updateMerchant(inp) {
+    const m = this.merchant;
+    if (!m) return;
+    const near = !this.player.dead && !this.finished && this.nearMerchant();
+    this.state.nearShop = near;
+    m.bubble.setVisible(near);
+    if (near && inp.interactPressed) this.openShop();
+  }
+
+  /** Inimigo derrotado: moedas vão direto para a carteira. */
+  onEnemyKilled(e) {
+    const n = ENEMY_COINS[e.kind] || 1;
+    save.addCoins(n);
+    this.state.wallet = save.wallet;
+    this.time.delayedCall(120, () => {
+      if (!this.sys.isActive()) return;
+      this.fx.popup(e.x, e.y - 20, `+${n} moeda${n > 1 ? 's' : ''}`, COLORS.gold);
+      this.fx.sparkle(e.x, e.y - 8, COLORS.gold, 5);
+      audio.sfx('coin');
+    });
   }
 
   /** Pequena pausa no impacto para dar peso aos golpes. */
@@ -374,6 +609,16 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     if (e.stun > 0.2) return; // inimigo atordoado pelo golpe não causa dano
+    if (this.inSafeZone(p.x)) return; // área do mercador é segura
+    if (p.tryBlock(e.x, 'contact')) {
+      // Bloqueio: o inimigo é empurrado e fica atordoado por um instante.
+      const dir = Math.sign(e.x - p.x) || p.facing;
+      e.stun = Math.max(e.stun, 0.45);
+      if (e.body.allowGravity) e.body.setVelocity(dir * 130 * (1 - (e.knockResist || 0) * 0.5), -60);
+      else e.body.setVelocity(dir * 150, -30);
+      if (e.state === 'charge' || e.state === 'lunge') e.timer = 0;
+      return;
+    }
     this.damagePlayer(e.x);
   }
 
@@ -381,6 +626,7 @@ export class GameScene extends Phaser.Scene {
     const s = this.physics.add.sprite(x, y, kind, 0).setDepth(9);
     this.shots.add(s);
     s.kind = kind;
+    s.fromX = opts.fromX ?? x;
     s.life = kind === 'shockwave' ? 4 : 5;
     s.body.setAllowGravity(!!opts.gravity);
     s.body.setVelocity(vx, vy);
@@ -406,7 +652,16 @@ export class GameScene extends Phaser.Scene {
         const a = this.lvl.arena;
         if (a && (s.x < a.left + 6 || s.x > a.right - 6)) { this.explodeShot(s); continue; }
       }
+      if (this.inSafeZone(s.x)) { this.explodeShot(s); continue; }
       if (!p.dead && !this.finished && rectsOverlap(s.body, p.body)) {
+        // Lado de onde o projétil veio (contra a direção do movimento).
+        const vx = s.body.velocity.x;
+        const from = Math.abs(vx) > 5 ? p.x - Math.sign(vx) * 10 : s.fromX;
+        if (p.tryBlock(from, s.kind === 'shockwave' ? 'heavy' : 'shot')) {
+          this.fx.sparkle(s.x, s.y, COLORS.gold, 6);
+          this.explodeShot(s);
+          continue;
+        }
         if (this.damagePlayer(s.x) && s.kind !== 'shockwave') this.explodeShot(s);
       }
     }
@@ -415,7 +670,7 @@ export class GameScene extends Phaser.Scene {
   explodeShot(s) {
     if (!s.active || s.dying) return;
     s.dying = true;
-    const color = s.kind === 'bone' ? 0xf4f4f4 : s.kind === 'fireball' ? 0xef7d57 : 0xc37ad6;
+    const color = s.kind === 'bone' ? 0xf4f4f4 : s.kind === 'fireball' ? 0xef7d57 : s.kind === 'shockwave' ? 0x94b0c2 : 0xc37ad6;
     this.fx.burst(s.x, s.y, color, 5);
     s.destroy();
   }
@@ -436,6 +691,8 @@ export class GameScene extends Phaser.Scene {
     switch (it.kind) {
       case 'coin':
         st.coins++;
+        save.addCoins(1);
+        st.wallet = save.wallet;
         this.addScore(SCORE.coin, it.x, it.y, false);
         audio.sfx('coin');
         this.fx.sparkle(it.x, it.y, COLORS.gold, 4);
@@ -484,6 +741,8 @@ export class GameScene extends Phaser.Scene {
       if (cp.activated) continue;
       if (Math.abs(cp.x - pr.centerX) < 10 && Math.abs(cp.y - pr.centerY) < 24) {
         cp.activated = true;
+        this.checkpointIndex = Math.max(this.checkpointIndex, this.checkpoints.indexOf(cp));
+        save.flush();
         cp.play('checkpoint-on');
         this.checkpoint = { x: cp.x, y: cp.y - 2 };
         this.lastSafe = { ...this.checkpoint };
@@ -504,7 +763,10 @@ export class GameScene extends Phaser.Scene {
     const b = this.boss;
     if (!b) return;
     if (!this.bossStarted && !this.bossDefeated && this.lvl.triggerX !== null && pr.left > this.lvl.triggerX) this.startBoss();
-    if (b.body.enable && b.harmful && rectsOverlap(pr, b.body)) this.damagePlayer(b.x);
+    if (b.body.enable && b.harmful && rectsOverlap(pr, b.body)) {
+      if (this.player.tryBlock(b.x, 'heavy')) return;
+      this.damagePlayer(b.x);
+    }
   }
 
   // ------------------------------------------------------------------ chefe
@@ -534,6 +796,10 @@ export class GameScene extends Phaser.Scene {
     this.bossStarted = false;
     this.state.boss = null;
     this.addScore(SCORE.boss, x, y);
+    save.addCoins(BOSS_COINS);
+    save.flush();
+    this.state.wallet = save.wallet;
+    this.fx.popup(x, y - 40, `+${BOSS_COINS} moedas`, COLORS.gold);
     this.bossMinions.forEach((m) => { if (m.active && m.alive) m.die(false); });
     this.shots.getChildren().slice().forEach((s) => this.explodeShot(s));
     audio.stopMusic();
@@ -613,13 +879,14 @@ export class GameScene extends Phaser.Scene {
 
   triggerGameOver() {
     this.gameOver = true;
+    save.flush();
     audio.stopMusic();
     audio.sfx('gameover');
     this.cameras.main.fadeOut(600, 0, 0, 0);
     this.time.delayedCall(700, () => {
       this.scene.pause();
       this.scene.sleep('HUD');
-      this.scene.launch('GameOver', { level: this.levelIndex, score: this.state.score });
+      this.scene.launch('GameOver', { level: this.levelIndex, score: this.state.score, checkpoint: this.checkpointIndex });
     });
   }
 
@@ -641,6 +908,7 @@ export class GameScene extends Phaser.Scene {
     const allCoins = st.coins >= st.totalCoins ? SCORE.allCoinsBonus : 0;
     const base = st.score;
     st.score += lifeBonus + allCoins;
+    save.flush();
     const prev = save.levelStats(this.levelIndex + 1);
     const { newRecord } = save.recordLevelResult(this.levelIndex + 1, { score: st.score, coins: st.coins, totalCoins: st.totalCoins });
 
@@ -663,6 +931,7 @@ export class GameScene extends Phaser.Scene {
   // ------------------------------------------------------------------ pausa
   pauseGame() {
     if (this.finished || this.gameOver || !this.scene.isActive()) return;
+    save.flush();
     audio.sfx('pause');
     audio.duck(true);
     this.scene.pause();

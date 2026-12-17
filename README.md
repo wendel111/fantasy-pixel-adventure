@@ -11,10 +11,37 @@ Um pequeno cavaleiro atravessa a **Floresta Encantada** e a **Caverna Sombria** 
 
 | Ação | Celular (botões na tela) | Teclado |
 |---|---|---|
-| Andar | ◀ ▶ (segure para correr) | Setas ou A / D |
-| Pular | ▲ (segure para pular mais alto) | Espaço, ↑, W ou Z |
-| Atacar | Espada | X, J ou C |
+| Andar | ◀ ▶ no canto esquerdo (segure para correr) | Setas ou A / D |
+| Pular | ▲ verde, no canto direito (segure para pular mais alto) | Espaço, ↑, W ou Z |
+| Atacar | Espada vermelha | X, J ou C |
+| Defender | Escudo azul (segure) | S, ↓, Shift, V ou L (segure) |
+| Falar com o mercador | Botão **LOJA** que aparece perto dele | E ou Enter |
 | Pausar | Botão ❚❚ no canto | ESC ou P |
+
+No celular, o polegar esquerdo fica com ◀ ▶ e o direito com um arco de três botões: **pular** no canto (o maior), **atacar** à esquerda dele e o **escudo** acima. Dá para andar, pular, atacar e defender ao mesmo tempo. O botão do escudo tem um anel que mostra a resistência restante e fica vermelho quando o escudo quebra.
+
+### Escudo
+- Segure o botão para erguer o escudo: o cavaleiro anda devagar e **bloqueia ataques vindos da frente** (contato, flechas/ossos, magias, bolas de fogo e até as ondas de choque do chefe).
+- Ataques **pelas costas** não são bloqueados.
+- Cada bloqueio gasta **resistência** (barra azul no HUD). Ela se recupera sozinha quando você não está defendendo.
+- Se a resistência zerar, o escudo **quebra** por alguns instantes e só volta depois de recuperar parte da barra.
+
+### Mercador, moedas e equipamentos
+- No começo de cada fase fica **Bartolo, o Mercador**, com sua barraca. Ao redor dela é uma **área segura**: inimigos não entram e projéteis se desfazem.
+- As moedas coletadas e as que os inimigos deixam (1 a 4 por inimigo, 25 pelo chefe) vão para a sua **bolsa** (ícone de saquinho no HUD). Elas ficam salvas mesmo se você morrer ou sair da fase.
+- A loja pausa a fase com segurança. Nela você compra e equipa:
+
+| Item | Preço | Dano | Poder |
+|---|---|---|---|
+| Espada de Ferro | inicial | 1 | — |
+| Espada Congelante | 35 | 1,5 | 40% de chance de deixar o inimigo 55% mais lento por 3 s (movimento e ataques) |
+| Espada Flamejante | 60 | 2 | 35% de chance de queimar: 3 × 0,5 de dano em 1,5 s |
+| Espada Elétrica | 100 | 2,5 | 30% de chance de atordoar por 1,2 s; o raio salta para o inimigo mais próximo |
+| Espada Lendária | 180 (exige concluir a fase 2) | 3 | Todo golpe solta uma onda de luz que fere a distância e destrói projéteis |
+| Escudo Reforçado | 45 | — | +50% de resistência e recuperação 40% mais rápida |
+| Amuleto da Vida | 80 | — | +1 coração máximo |
+
+Uma partida completa rende cerca de 200 moedas, o bastante para algumas compras sem precisar repetir fases. Os preços e chances ficam em `src/config/equipment.js`.
 
 - Pule na cabeça de slimes, morcegos, goblins, esqueletos e magos (o cavaleiro sombrio tem elmo com espinho: use a espada).
 - **Moedas** (+10), **gemas** (+500), **corações** (recuperam 1 de vida) e **elmos dourados** (vida extra).
@@ -22,11 +49,21 @@ Um pequeno cavaleiro atravessa a **Floresta Encantada** e a **Caverna Sombria** 
 - Cair em buraco ou lava tira 1 de vida e devolve o jogador ao último chão seguro.
 - O **portal mágico** conclui a fase. Bônus: +500 por vida restante e +1000 por coletar todas as moedas.
 
+### Dificuldade
+O jogo é mais acessível desde a versão 1.1:
+- **4 corações e 4 vidas** (antes 3 e 3); +1 coração com o Amuleto da Vida.
+- **Invencibilidade** de 1,7 s depois de levar dano (antes 1,3 s).
+- **Saltos mais tolerantes**: pulo um pouco mais alto, mais controle no ar, mais tempo para pular depois de sair da borda.
+- **Inimigos mais lentos e com ataques menos frequentes**, com dificuldade crescente: fase 1 (introdução) 78% da velocidade e intervalos 45% maiores; fase 2: 86% / +30%; fase 3: 92% / +18%.
+- **Armadilhas menos punitivas**: estalactites avisam por mais tempo e as barras de fogo giram mais devagar e são mais curtas.
+- **Mais checkpoints** (3, 3 e 4 por fase), antes dos trechos difíceis. No game over há **Voltar ao Checkpoint**.
+
 ### Chefe final — Malvorn, o Rei Lich
 - **Escudo mágico**: enquanto flutua, a espada não o fere.
 - **Ataques**: bolas de fogo (1, 3 ou 5 em leque), mergulho esmagador com **ondas de choque** que correm pelo chão (pule-as).
 - **Vulnerabilidade**: depois de esmagar o chão ele fica **atordoado** e sem escudo. É hora de atacar!
 - **Fase 2** (metade da vida): mais rápido, leques maiores e invoca morcegos.
+- As espadas especiais também funcionam nele: o gelo o deixa mais lento, o choque prolonga o atordoamento e o fogo causa dano extra.
 - Barra de vida no topo da tela; ao ser derrotado, o portal final aparece.
 
 ---
@@ -64,7 +101,8 @@ fantasy-pixel-adventure/
 ├── assets/icons/           # Ícones do app (gerados por tools/make-icons.html)
 ├── src/
 │   ├── config/
-│   │   ├── constants.js    # Física, pontuação, resolução, paleta
+│   │   ├── constants.js    # Física, escudo, vida, pontuação, resolução, paleta
+│   │   ├── equipment.js    # Espadas, melhorias, preços, moedas por inimigo, dificuldade por fase
 │   │   ├── levels.js       # As 3 fases em ASCII + temas visuais
 │   │   └── music.js        # Partituras chiptune
 │   ├── art/                # PIXEL ART (gerada por código, sem arquivos de imagem)
@@ -74,20 +112,20 @@ fantasy-pixel-adventure/
 │   │   ├── font.js         # Fonte bitmap 5×7 com acentos do português
 │   │   └── ui.js           # Painéis e ícones da interface
 │   ├── entities/
-│   │   ├── Player.js       # Cavaleiro (movimento, pulo, ataque, dano)
-│   │   ├── Enemies.js      # Slime, Morcego, Goblin, Esqueleto, Cavaleiro sombrio, Mago
+│   │   ├── Player.js       # Cavaleiro (movimento, pulo, ataque, escudo, dano)
+│   │   ├── Enemies.js      # Slime, Morcego, Goblin, Esqueleto, Cavaleiro sombrio, Mago (+ queimadura, lentidão, choque)
 │   │   ├── Boss.js         # Malvorn, o Rei Lich
 │   │   └── Hazards.js      # Plataformas móveis, barra de fogo, estalactite
 │   ├── systems/
 │   │   ├── TextureFactory.js  # Registra texturas e animações
 │   │   ├── LevelParser.js     # ASCII → tilemap + entidades (auto-tiling)
 │   │   ├── AudioSystem.js     # Sintetizador WebAudio (música + efeitos)
-│   │   ├── SaveSystem.js      # localStorage com validação
+│   │   ├── SaveSystem.js      # localStorage com validação e migração (v1 → v2)
 │   │   └── Effects.js         # Partículas e textos flutuantes
 │   ├── controls/
 │   │   ├── TouchControls.js   # Botões touch (Pointer Events, multitoque)
 │   │   └── InputController.js # Une teclado + toque
-│   ├── scenes/             # Boot, Menu, LevelSelect, Settings, HowTo, Game, HUD, overlays
+│   ├── scenes/             # Boot, Menu, LevelSelect, Settings, HowTo, Game, HUD, Shop (loja), overlays
 │   └── ui/                 # Texto bitmap e botões com navegação por teclado
 ├── tools/
 │   ├── validate-levels.mjs # Valida as fases (dimensões, itens obrigatórios)
@@ -183,6 +221,27 @@ Executados com Chromium (Playwright), servindo o jogo em subdiretório:
 | 15 | Publicação em subdiretório (todos os testes rodam em `/fantasy-pixel-adventure/`) | OK |
 | — | Desempenho com CPU 4× mais lenta (simulando celular intermediário) | 60 FPS |
 
+Testes da versão 1.1 (`tests/shield-shop.test.cjs` e `tests/touch-mobile.test.cjs`):
+
+| # | Teste | Resultado |
+|---|---|---|
+| 1 | Botões touch: tamanho mínimo de 44 px, sem sobreposição, dentro da tela, lado esquerdo e direito corretos | OK |
+| 2 | Toques simultâneos: andar + escudo, escudo + pular, andar + atacar, andar + pular | OK |
+| 3 | Movimentação durante os comandos (anda devagar defendendo; volta a correr ao soltar) | OK |
+| 4 | Escudo ativa a postura de defesa (animação própria) pelo teclado e pelo toque | OK |
+| 5 | Bloqueio de ataque frontal (contato e projétil) sem perder vida | OK |
+| 6 | Ataque pelas costas não é bloqueado | OK |
+| 7 | Resistência: consumo, quebra (escudo indisponível) e recuperação até o máximo | OK |
+| 8 | Compra pela loja (toque/clique) desconta as moedas na hora | OK |
+| 9 | Compra sem saldo é bloqueada (aviso e moedas intactas); Espada Lendária exige a fase 2 | OK |
+| 10 | Poderes reais: queimadura (dano contínuo), lentidão (velocidade medida), choque (atordoa e salta), onda de luz (fere a distância e destrói projéteis) | OK |
+| 11 | Troca de equipamento: visual e dano do cavaleiro mudam ao sair da loja | OK |
+| 12 | Compras, espada equipada, melhorias e moedas gravadas no localStorage | OK |
+| 13 | Persistência após fechar e abrir o navegador; game over não apaga nada | OK |
+| 14 | Mercador nas 3 fases, área segura e loja pausando a fase (inimigos parados) | OK |
+| 15 | Save antigo (v1) migrado sem perder fases, recordes e configurações; save corrompido é saneado | OK |
+| — | "Voltar ao Checkpoint" no game over e dificuldade crescente entre as fases | OK |
+
 ---
 
 ## Limitações conhecidas
@@ -193,6 +252,8 @@ Executados com Chromium (Playwright), servindo o jogo em subdiretório:
 - Os testes automatizados usaram Chromium com emulação de toque; recomenda-se também jogar em aparelhos reais (Safari/iOS e Chrome/Android) antes de divulgar.
 - Abrir o `index.html` direto do disco (`file://`) não funciona por causa dos módulos ES; use um servidor local ou o GitHub Pages.
 - O atalho `?level=N` só abre fases já desbloqueadas (`&debug` libera todas, útil para testes).
+- As moedas vão para a bolsa assim que são coletadas e são gravadas a cada poucos segundos e nos checkpoints. Repetir uma fase dá as moedas de novo (é assim que se junta dinheiro para itens caros).
+- Na emulação de toque do Chrome (CDP) não dá para soltar um único dedo sem soltar os outros; os testes simulam isso soltando todos e recolocando os que continuam. Em aparelhos reais cada dedo é independente.
 
 ---
 

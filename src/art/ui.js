@@ -15,6 +15,7 @@ export function iconSheets() {
   ascii('ic_life', ['..rr....', '.kkkkkk.', 'kwsssssk', 'ksskkkkk', 'kssKaKak', 'kmsssssk', '.kkkkkk.']);
   ascii('ic_coin', ['.kkkk.', 'kyywYk', 'kywyYk', 'kyyyYk', 'kyyYYk', '.kkkk.']);
   ascii('ic_lock', ['..kkkk..', '.kmkkmk.', '.km..mk.', 'kkkkkkkk', 'kyyyyyyk', 'kyYkkYyk', 'kyYkkYyk', 'kyyyyyyk', 'kYYYYYYk', 'kkkkkkkk']);
+  ascii('ic_purse', ['..kkk..', '.kyNyk.', '..kNk..', '.kBNBk.', 'kBNNNBk', 'kBNyNBk', 'kBBNBBk', '.kkkkk.']);
   ascii('ic_star', ['...k...', '..kyk..', 'kkkykkk', 'kyyyyyk', '.kyyyk.', 'kyykyyk', 'kk...kk']);
   ascii('ic_star_empty', ['...k...', '..kdk..', 'kkkdkkk', 'kdddddk', '.kdddk.', 'kddkddk', 'kk...kk']);
 

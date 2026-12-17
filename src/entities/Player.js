@@ -1,15 +1,21 @@
 // Cavaleiro controlado pelo jogador.
 // Movimento com aceleração, corrida automática ao segurar a direção,
 // coyote time, buffer de pulo, pulo variável, ataque com espada,
-// dano com recuo e invencibilidade temporária.
-import { PHYS, PLAYER } from '../config/constants.js';
+// defesa com escudo (resistência limitada), dano com recuo e
+// invencibilidade temporária.
+import { PHYS, PLAYER, SHIELD } from '../config/constants.js';
+import { swordById } from '../config/equipment.js';
+import { knightKey } from '../systems/TextureFactory.js';
 import { audio } from '../systems/AudioSystem.js';
 
 const approach = (v, target, delta) => (v < target ? Math.min(v + delta, target) : Math.max(v - delta, target));
 
 export class Player extends Phaser.Physics.Arcade.Sprite {
-  constructor(scene, x, y) {
-    super(scene, x, y, 'knight', 0);
+  /**
+   * opts: { sword: id da espada equipada, shieldPlus: melhoria do escudo }
+   */
+  constructor(scene, x, y, opts = {}) {
+    super(scene, x, y, knightKey(opts.sword), 0);
     scene.add.existing(this);
     scene.physics.add.existing(this);
     this.setDepth(10);
@@ -31,12 +37,41 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.dead = false;
     this.frozen = false;
     this.wasOnGround = false;
-    this.play('knight-idle');
+
+    // Escudo
+    this.shieldMax = SHIELD.max * (opts.shieldPlus ? 1.5 : 1);
+    this.shieldRegen = SHIELD.regen * (opts.shieldPlus ? 1.4 : 1);
+    this.stamina = this.shieldMax;
+    this.shieldBroken = false;
+    this.guarding = false;
+    this.guardIdle = 0;      // tempo desde que soltou a defesa (para recuperar)
+    this.blockGrace = 0;
+    this.blockAnim = 0;
 
     // Efeito visual do corte
     this.slash = scene.add.sprite(x, y, 'slash', 0).setDepth(11).setVisible(false);
     this.slash.on('animationcomplete', () => this.slash.setVisible(false));
+    this.setSword(opts.sword || 'iron');
+    this.play(this.anim('idle'));
   }
+
+  /** Troca a espada (visual + atributos). */
+  setSword(id) {
+    this.sword = swordById(id);
+    this.ak = knightKey(this.sword.id);
+    this.setTexture(this.ak, this.frame?.name ?? 0);
+    this.slashAnim = `slash_${this.sword.id}`;
+    this.slash.setTexture(this.slashAnim, 0);
+    if (this.anims.currentAnim) {
+      const suffix = this.anims.currentAnim.key.split('-').pop();
+      this.play(this.anim(suffix));
+    }
+  }
+
+  anim(name) { return `${this.ak}-${name}`; }
+
+  get damage() { return this.sword.damage; }
+  get shieldRatio() { return this.stamina / this.shieldMax; }
 
   get onGround() {
     return this.body.blocked.down || this.body.touching.down;
@@ -61,13 +96,17 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.hurtLock = Math.max(0, this.hurtLock - dt);
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
     this.attackTimer = Math.max(0, this.attackTimer - dt);
+    this.blockGrace = Math.max(0, this.blockGrace - dt);
+    this.blockAnim = Math.max(0, this.blockAnim - dt);
     this.setAlpha(this.invuln > 0 && !this.frozen ? (Math.floor(this.invuln * 14) % 2 ? 0.35 : 1) : 1);
 
     if (this.frozen) {
+      this.guarding = false;
       this.body.setVelocityX(0);
       this.updateAnim();
       return;
     }
+    this.updateShield(dt, input);
 
     const body = this.body;
     const ground = this.onGround;
@@ -82,7 +121,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     let vx = body.velocity.x;
     if (dir !== 0) {
       this.holdTime += dt;
-      const target = this.holdTime > PHYS.runAfter ? PHYS.runSpeed : PHYS.walkSpeed;
+      let target = this.holdTime > PHYS.runAfter ? PHYS.runSpeed : PHYS.walkSpeed;
+      if (this.guarding) { target = PHYS.walkSpeed * (ground ? SHIELD.moveFactor : 0.7); this.holdTime = 0; }
       const turning = Math.sign(vx) !== 0 && Math.sign(vx) !== dir;
       const accel = (ground ? PHYS.accelGround : PHYS.accelAir) * (turning ? 1.6 : 1);
       vx = approach(vx, dir * target, accel * dt);
@@ -90,7 +130,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       if (turning && ground) this.holdTime = Math.min(this.holdTime, PHYS.runAfter * 0.5);
     } else {
       this.holdTime = 0;
-      if (this.hurtLock <= 0) vx = approach(vx, 0, (ground ? PHYS.decelGround : PHYS.decelAir) * dt);
+      if (this.hurtLock <= 0 && this.blockAnim <= 0) vx = approach(vx, 0, (ground ? PHYS.decelGround : PHYS.decelAir) * dt);
+      else if (this.blockAnim > 0) vx = approach(vx, 0, PHYS.decelGround * 0.4 * dt);
     }
     // Atacar no chão desacelera um pouco (golpe com peso).
     if (this.attacking && ground) vx *= 0.9;
@@ -113,23 +154,87 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     }
 
     // ----- ataque
-    if (input.attackPressed && this.attackCooldown <= 0 && this.hurtLock <= 0) this.startAttack();
+    if (input.attackPressed && this.attackCooldown <= 0 && this.hurtLock <= 0 && !this.guarding) this.startAttack();
 
     this.updateAnim();
     if (this.slash.visible) this.positionSlash();
   }
 
+  // ------------------------------------------------------------------ escudo
+  updateShield(dt, input) {
+    const wants = !!input.shield && this.hurtLock <= 0 && !this.dead;
+    const could = wants && !this.shieldBroken && this.attackTimer <= 0;
+    if (could && !this.guarding) {
+      this.guarding = true;
+      audio.sfx('guard');
+      this.play(this.anim('guard'), true);
+    } else if (!could && this.guarding) {
+      this.guarding = false;
+    }
+    if (this.guarding) {
+      this.guardIdle = 0;
+      this.stamina -= SHIELD.holdDrain * dt;
+      if (this.stamina <= 0) this.breakShield();
+    } else {
+      this.guardIdle += dt;
+      if (this.guardIdle >= SHIELD.regenDelay || this.shieldBroken) {
+        this.stamina = Math.min(this.shieldMax, this.stamina + this.shieldRegen * dt);
+      }
+      if (this.shieldBroken && this.stamina >= SHIELD.brokenUntil * (this.shieldMax / SHIELD.max)) {
+        this.shieldBroken = false;
+        audio.sfx('shieldReady');
+      }
+    }
+  }
+
+  breakShield() {
+    this.stamina = 0;
+    this.guarding = false;
+    this.shieldBroken = true;
+    this.guardIdle = 0;
+    audio.sfx('shieldBreak');
+    this.scene.fx?.burst(this.x + this.facing * 8, this.y - 2, 0x94b0c2, 10);
+    this.scene.fx?.popup(this.x, this.y - 22, 'ESCUDO QUEBRADO', 0xb13e53);
+  }
+
+  /**
+   * Tenta bloquear um ataque vindo de fromX. Só funciona com a defesa ativa e
+   * com o ataque vindo DA FRENTE do cavaleiro. kind: contact | shot | heavy.
+   * Retorna true se o ataque foi bloqueado (sem dano).
+   */
+  tryBlock(fromX, kind = 'contact') {
+    if (!this.guarding || this.dead) return false;
+    const side = Math.sign(fromX - this.x);
+    if (side !== 0 && side !== this.facing) return false; // pelas costas: não bloqueia
+    if (this.blockGrace <= 0) {
+      this.stamina -= SHIELD.blockCost[kind] ?? SHIELD.blockCost.contact;
+      this.blockGrace = SHIELD.blockGrace;
+      this.body.setVelocityX(-this.facing * SHIELD.knockback * (kind === 'heavy' ? 1.6 : 1));
+      this.blockAnim = 0.18;
+      this.play(this.anim('block'), true);
+      audio.sfx('block');
+      const sx = this.x + this.facing * 9;
+      this.scene.fx?.sparkle(sx, this.y - 3, 0xffcd75, 6);
+      this.scene.fx?.sparkle(sx, this.y - 3, 0xf4f4f4, 4);
+      this.scene.events.emit('player-block', kind);
+      if (this.stamina <= 0) this.breakShield();
+    }
+    return true;
+  }
+
+  // ------------------------------------------------------------------ ataque
   startAttack() {
     this.attackTimer = PLAYER.attackDuration;
     this.attackCooldown = PLAYER.attackCooldown;
     this.swingId++;
-    audio.sfx('attack');
-    this.play('knight-attack', true);
+    audio.sfx(this.sword.id === 'iron' ? 'attack' : `attack_${this.sword.effect?.type || 'iron'}`);
+    this.play(this.anim('attack'), true);
     this.scene.time.delayedCall(60, () => {
       if (this.dead) return;
       this.slash.setVisible(true).setFlipX(this.facing < 0);
       this.positionSlash();
-      this.slash.play('slash', true);
+      this.slash.play(this.slashAnim, true);
+      this.scene.onPlayerSwing?.(this);
     });
   }
 
@@ -140,16 +245,21 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   updateAnim() {
     const key = this.anims.currentAnim?.key;
-    if (this.hurtLock > 0) { if (key !== 'knight-hurt') this.play('knight-hurt'); return; }
-    if (this.attacking) { if (key !== 'knight-attack') this.play('knight-attack'); return; }
+    const a = (n) => this.anim(n);
+    if (this.hurtLock > 0) { if (key !== a('hurt')) this.play(a('hurt')); return; }
+    if (this.attacking) { if (key !== a('attack')) this.play(a('attack')); return; }
+    if (this.guarding) {
+      if (key !== a('guard') && key !== a('block')) this.play(a('guard'));
+      return;
+    }
     const vy = this.body.velocity.y;
     if (!this.onGround) {
-      const k = vy < 0 ? 'knight-jump' : 'knight-fall';
+      const k = vy < 0 ? a('jump') : a('fall');
       if (key !== k) this.play(k);
       return;
     }
     const speed = Math.abs(this.body.velocity.x);
-    const k = speed > PHYS.walkSpeed + 15 ? 'knight-run' : speed > 12 ? 'knight-walk' : 'knight-idle';
+    const k = speed > PHYS.walkSpeed + 15 ? a('run') : speed > 12 ? a('walk') : a('idle');
     if (key !== k) this.play(k);
   }
 
@@ -166,6 +276,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.invuln = PLAYER.invulnerable;
     this.hurtLock = PLAYER.hurtLock;
     this.attackTimer = 0;
+    this.guarding = false;
     this.slash.setVisible(false);
     this.body.setVelocity(dir * 150, -200);
     this.jumping = false;
@@ -178,12 +289,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   die() {
     if (this.dead) return;
     this.dead = true;
+    this.guarding = false;
     this.slash.setVisible(false);
     this.attackTimer = 0;
     this.setAlpha(1);
     this.body.setVelocity(0, -160);
     this.body.setAccelerationX(0);
-    this.play('knight-death');
+    this.play(this.anim('death'));
     audio.sfx('death');
   }
 
@@ -198,9 +310,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.attackTimer = 0;
     this.holdTime = 0;
     this.facing = 1;
+    this.guarding = false;
+    this.blockAnim = 0;
+    this.stamina = Math.max(this.stamina, this.shieldMax * 0.6);
+    this.shieldBroken = false;
     this.setFlipX(false);
     this.clearTint();
-    this.play('knight-idle');
+    this.play(this.anim('idle'));
   }
 
   preDestroy() {

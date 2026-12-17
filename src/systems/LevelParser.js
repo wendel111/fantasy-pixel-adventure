@@ -21,7 +21,7 @@ export function assembleRows(chunks) {
 }
 
 const SOLID = new Set(['#', 'F']);
-const ENTITY_CHARS = new Set(['@', 'K', 'E', 'C', 'G', 'H', 'U', '^', 'v', 'F', 'M', 'W', 'V', 's', 'b', 'g', 'k', 'n', 'f', 'B', 'd', 'T', '!']);
+const ENTITY_CHARS = new Set(['@', 'K', 'E', 'C', 'G', 'H', 'U', '^', 'v', 'F', 'M', 'W', 'V', 's', 'b', 'g', 'k', 'n', 'f', 'B', 'd', 'T', '!', 'S']);
 
 function hash(x, y) {
   let h = (x * 374761393 + y * 668265263) >>> 0;

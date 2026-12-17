@@ -40,13 +40,15 @@ function drawLeg(ctx, hipX, hipY, footDx, lift, back) {
   px(ctx, fx, by + 1, 'k', 5, 1);
 }
 
-function drawSword(ctx, hx, hy, angDeg, len = 10) {
+const IRON_BLADE = { core: 'w', edge: 's', guard: 'y', guard2: 'Y' };
+
+export function drawSword(ctx, hx, hy, angDeg, len = 10, blade = IRON_BLADE) {
   const a = (angDeg * Math.PI) / 180;
   const dx = Math.cos(a);
   const dy = Math.sin(a);
   // cabo
   line(hx - dx * 2, hy - dy * 2, hx, hy, (x, y) => px(ctx, x, y, 'B'));
-  px(ctx, hx - dx * 3, hy - dy * 3, 'y');
+  px(ctx, hx - dx * 3, hy - dy * 3, blade.guard);
   // lâmina (núcleo claro + fio sombreado)
   const sx = hx + dx * 2;
   const sy = hy + dy * 2;
@@ -54,19 +56,34 @@ function drawSword(ctx, hx, hy, angDeg, len = 10) {
   const ey = hy + dy * len;
   const ox = Math.round(-dy);
   const oy = Math.round(dx);
-  line(sx + ox, sy + oy, ex + ox * 0, ey + oy * 0, (x, y) => px(ctx, x, y, 's'));
-  line(sx, sy, ex, ey, (x, y) => px(ctx, x, y, 'w'));
+  line(sx + ox, sy + oy, ex + ox * 0, ey + oy * 0, (x, y) => px(ctx, x, y, blade.edge));
+  line(sx, sy, ex, ey, (x, y) => px(ctx, x, y, blade.core));
   // guarda
   const gx = hx + dx;
   const gy = hy + dy;
-  for (let s = -2; s <= 2; s++) px(ctx, gx - dy * s, gy + dx * s, s === 0 ? 'Y' : 'y');
+  for (let s = -2; s <= 2; s++) px(ctx, gx - dy * s, gy + dx * s, s === 0 ? blade.guard2 : blade.guard);
 }
+
+// Escudo do cavaleiro (7x10): aro dourado, face azul com cruz branca.
+const K_SHIELD = [
+  '.kkkkk.',
+  'kyyyyyk',
+  'kybwbYk',
+  'kbbwbnk',
+  'kwwwwwk',
+  'kbbwbnk',
+  'kbbwbnk',
+  '.kbwnk.',
+  '..kbk..',
+  '...k...',
+];
 
 /**
  * Desenha o cavaleiro em um quadro.
- * p = { legs:[backDx, frontDx, backLift, frontLift], bob, lean, crouch, hand:[dx,dy], sword, len, noSword }
+ * p = { legs:[backDx, frontDx, backLift, frontLift], bob, lean, crouch, hand:[dx,dy], sword, len, noSword,
+ *       shield:[dx,dy] (escudo erguido à frente), backSword (espada baixa atrás do corpo) }
  */
-function drawKnight(ctx, ox, p) {
+function drawKnight(ctx, ox, p, blade = IRON_BLADE) {
   const bob = p.bob || 0;
   const lean = p.lean || 0;
   const crouch = p.crouch || 0;
@@ -76,6 +93,12 @@ function drawKnight(ctx, ox, p) {
   drawLeg(ctx, ox + 15, hipY, fdx, fl + crouch, false);
   const tx = ox + 11 + lean;
   const ty = 14 + bob + crouch;
+  if (p.backSword) {
+    const { canvas: bl, ctx: bc } = makeCanvas(32, 24);
+    drawSword(bc, tx + 3 - ox, ty + 3, 125, 9, blade);
+    outline(bl, PAL.k);
+    ctx.drawImage(bl, ox, 0);
+  }
   blit(ctx, K_TORSO, tx, ty);
   blit(ctx, K_HEAD, tx + (p.headLean || 0), 5 + bob + crouch);
 
@@ -86,10 +109,11 @@ function drawKnight(ctx, ox, p) {
   const [hdx, hdy] = p.hand || [1, 2];
   const hx = shX + hdx;
   const hy = shY + hdy;
-  if (!p.noSword) drawSword(lc, hx, hy, p.sword ?? -75, p.len || 10);
+  if (!p.noSword && !p.backSword) drawSword(lc, hx, hy, p.sword ?? -75, p.len || 10, blade);
   line(shX, shY, hx, hy, (x, y) => { px(lc, x, y, 's'); px(lc, x, y + 1, 'm'); });
   px(lc, hx, hy, 'm', 2, 2);
   px(lc, hx, hy, 's');
+  if (p.shield) blit(lc, K_SHIELD, shX + p.shield[0], shY + p.shield[1]);
   outline(layer, PAL.k);
   ctx.drawImage(layer, ox, 0);
 }
@@ -121,11 +145,25 @@ const KNIGHT_POSES = [
   { legs: [-1, 2, 0, 0], crouch: 2, sword: 80, hand: [3, 3], len: 9 },
 ];
 
-export function knightSheet() {
-  const count = KNIGHT_POSES.length + 1;
+// Poses de defesa (quadros 18-20, depois do quadro 17 "caído").
+const KNIGHT_GUARD_POSES = [
+  // 18 erguendo o escudo
+  { legs: [-1, 1, 0, 0], backSword: true, hand: [2, 1], shield: [0, -3] },
+  // 19 defesa firme (base aberta, levemente agachado)
+  { legs: [-2, 2, 0, 0], crouch: 1, backSword: true, hand: [3, 0], shield: [1, -5] },
+  // 20 impacto bloqueado (recua o corpo)
+  { legs: [-1, 2, 0, 0], crouch: 1, lean: -1, headLean: -1, backSword: true, hand: [3, 0], shield: [1, -5] },
+];
+
+export function knightSheet(blade = IRON_BLADE) {
+  const count = KNIGHT_POSES.length + 1 + KNIGHT_GUARD_POSES.length;
   return sheet(32, 24, count, (ctx, ox, i) => {
     if (i < KNIGHT_POSES.length) {
-      drawKnight(ctx, ox, KNIGHT_POSES[i]);
+      drawKnight(ctx, ox, KNIGHT_POSES[i], blade);
+      return;
+    }
+    if (i > KNIGHT_POSES.length) {
+      drawKnight(ctx, ox, KNIGHT_GUARD_POSES[i - KNIGHT_POSES.length - 1], blade);
       return;
     }
     // 17: caído (morte 2) — pose parada rotacionada 90°, sem espada.
@@ -137,12 +175,12 @@ export function knightSheet() {
     rctx.drawImage(src, 0, 0);
     ctx.drawImage(rot, ox + 3, 2);
     // espada caída ao lado
-    drawSword(ctx, ox + 22, 22, 0, 8);
+    drawSword(ctx, ox + 22, 22, 0, 8, blade);
   });
 }
 
-/** Efeito de corte da espada (meia-lua) — 24x24, 3 quadros. */
-export function slashSheet() {
+/** Efeito de corte da espada (meia-lua) — 24x24, 3 quadros. cols = [borda, 2ª, 3ª, interna]. */
+export function slashSheet(cols = ['w', 'a', 'c', 'b']) {
   return sheet(24, 24, 3, (ctx, ox, i) => {
     const cx = ox + 4;
     const cy = 12;
@@ -151,7 +189,7 @@ export function slashSheet() {
     for (let a = a0; a <= a1; a += 2) {
       const r = (a * Math.PI) / 180;
       for (let rad = 14; rad <= 17; rad++) {
-        const c = rad === 17 ? 'w' : rad === 16 ? 'a' : rad === 15 ? 'c' : 'b';
+        const c = cols[17 - rad];
         if (i === 2 && rad < 16) continue;
         px(ctx, cx + Math.cos(r) * rad, cy + Math.sin(r) * rad, c);
       }
@@ -672,6 +710,140 @@ export function movingPlatformSheet(theme) {
       px(ctx, x, 1, 'k', 1, 8);
       px(ctx, x + 3, 5, theme === 'castle' ? 'y' : 'm', 2, 2);
       px(ctx, x + 8, 5, theme === 'castle' ? 'y' : 'm', 2, 2);
+    }
+  });
+}
+
+// =====================================================================
+// MERCADOR, BARRACA, ÍCONES DA LOJA E EFEITOS DAS ESPADAS
+// =====================================================================
+
+/** Mercador encapuzado com barba (16x24, 2 quadros: parado e acenando). */
+export function merchantSheet() {
+  const BASE = [
+    '................',
+    '......kkkk......',
+    '.....kGGGGk.....',
+    '....kGTTTGGk....',
+    '....kGkFFkGk....',
+    '...kGkFkFFkGk...',
+    '...kGkFFFFkGk...',
+    '...kGkwwwwkGk...',
+    '...kGkwwwwkGk...',
+    '..kGGGkwwkGGGk..',
+    '..kGTGGkkGGTGk..',
+    '.kGTGGGyyGGGTGk.',
+    '.kFkGGGyYGGGkFk.',
+    '.kkkGGGGGGGGkkk.',
+    '...kGBBBBBBGk...',
+    '...kGGGGGGGGk...',
+    '...kGTGGGGTGk...',
+    '...kGGGGGGGGk...',
+    '...kGGGTGGGGk...',
+    '...kGGGGGGTGk...',
+    '...kGGGGGGGGk...',
+    '...kkEEkkEEkk...',
+    '....kEEk.kEEk...',
+    '....kkkk.kkkk...',
+  ];
+  // quadro 2: braço direito erguido (acenando)
+  const WAVE = BASE.map((r) => r.split(''));
+  const set = (x, y, c) => { WAVE[y][x] = c; };
+  ['.kF.', 'kFFk', '.kGk'].forEach((row, j) => row.split('').forEach((c, i) => { if (c !== '.') set(12 + i, 8 + j, c); }));
+  set(13, 12, 'G'); set(14, 12, 'k');
+  return asciiSheet([BASE, WAVE.map((r) => r.join(''))]);
+}
+
+/** Barraca do mercador (64x44): toldo listrado, balcão com espadas e placa. */
+export function stallSheet() {
+  return sheet(64, 44, 1, (ctx) => {
+    // postes
+    px(ctx, 4, 8, 'k', 4, 36); px(ctx, 5, 9, 'N', 2, 35);
+    px(ctx, 56, 8, 'k', 4, 36); px(ctx, 57, 9, 'N', 2, 35);
+    // toldo listrado com franja
+    px(ctx, 0, 2, 'k', 64, 11);
+    for (let i = 0; i < 8; i++) px(ctx, 1 + i * 8, 3, i % 2 ? 'w' : 'r', 8, 8);
+    px(ctx, 1, 3, 'R', 62, 1);
+    for (let i = 0; i < 16; i++) { px(ctx, 1 + i * 4, 11, i % 2 ? 'w' : 'r', 3, 2); px(ctx, 1 + i * 4, 13, 'k', 3, 1); }
+    // balcão de madeira
+    px(ctx, 2, 28, 'k', 60, 16);
+    px(ctx, 3, 29, 'N', 58, 3);
+    px(ctx, 3, 32, 'B', 58, 11);
+    for (let x = 10; x < 60; x += 12) px(ctx, x, 32, 'E', 1, 11);
+    px(ctx, 3, 29, 'O', 58, 1);
+    // espadas expostas no balcão
+    const blades = [{ core: 'w', edge: 's', guard: 'y', guard2: 'Y' }, { core: 'a', edge: 'c', guard: 'b', guard2: 'n' },
+      { core: 'O', edge: 'r', guard: 'y', guard2: 'R' }, { core: 'L', edge: 'y', guard: 'V', guard2: 'P' }];
+    blades.forEach((b, i) => drawSword(ctx, 12 + i * 11, 27, -90, 10, b));
+    // escudo pendurado e placa com moeda
+    blit(ctx, K_SHIELD, 52, 15);
+    px(ctx, 24, 36, 'k', 16, 7); px(ctx, 25, 37, 'F', 14, 5);
+    blit(ctx, ['.kkk.', 'kyyYk', 'kyYYk', '.kkk.'], 26, 37);
+    px(ctx, 32, 38, 'k', 1, 3); px(ctx, 34, 38, 'k', 1, 3); px(ctx, 36, 38, 'k', 1, 3);
+  });
+}
+
+/** Balão "!" sobre o mercador (8x10, 2 quadros). */
+export function talkBubbleSheet() {
+  const A = ['.kkkkkk.', 'kwwwwwwk', 'kwwkkwwk', 'kwwkkwwk', 'kwwkkwwk', 'kwwwwwwk', 'kwwkkwwk', '.kkwwkk.', '...kk...', '........'];
+  const B = ['........', '.kkkkkk.', 'kwwwwwwk', 'kwwkkwwk', 'kwwkkwwk', 'kwwkkwwk', 'kwwwwwwk', 'kwwkkwwk', '.kkwwkk.', '...kk...'];
+  return asciiSheet([A, B]);
+}
+
+/** Ícone 16x16 de uma espada (diagonal) para a loja. */
+export function swordIcon(blade) {
+  return sheet(16, 16, 1, (ctx) => {
+    const { canvas: l, ctx: lc } = makeCanvas(16, 16);
+    drawSword(lc, 5, 11, -45, 11, blade);
+    outline(l, PAL.k);
+    ctx.drawImage(l, 0, 0);
+  });
+}
+
+export function shieldIcons() {
+  const big = sheet(16, 16, 1, (ctx) => {
+    const { canvas: l, ctx: lc } = makeCanvas(16, 16);
+    const S2 = K_SHIELD.map((r) => r.split('').map((c) => c + c).join(''));
+    // escala 2x na horizontal e ~1.4x na vertical para preencher o ícone
+    S2.forEach((row, j) => blit(lc, [row], 1, 1 + Math.round(j * 1.4)));
+    S2.forEach((row, j) => { if (j < S2.length - 1) blit(lc, [row], 1, 2 + Math.round(j * 1.4)); });
+    px(lc, 3, 4, 'm', 1, 6); px(lc, 12, 4, 'm', 1, 6); // placas de reforço
+    outline(l, PAL.k);
+    ctx.drawImage(l, 0, 0);
+  });
+  const small = asciiSheet([['kkkkk', 'kybYk', 'kwwwk', 'kbwnk', '.kbk.', '..k..']]);
+  const broken = asciiSheet([['kkkkk', 'kmdmk', 'kdkdk', 'kmdmk', '.kdk.', '..k..']]);
+  const amulet = asciiSheet([[
+    '....kkkkkk......',
+    '...ky....yk.....',
+    '..ky......yk....',
+    '..ky......yk....',
+    '...ky....yk.....',
+    '....kk..kk......',
+    '.....kyyk.......',
+    '....kyYYyk......',
+    '...kyrHHryk.....',
+    '...kyHwrrYk.....',
+    '...kyrrrRYk.....',
+    '....kyrRYk......',
+    '.....kyYk.......',
+    '......kk........',
+    '................',
+    '................',
+  ]], { dx: 2 });
+  return { ic_shield_big: big, ic_shield: small, ic_shield_off: broken, ic_amulet: amulet };
+}
+
+/** Onda de luz da Espada Lendária (12x18, 2 quadros). */
+export function lightWaveSheet() {
+  return sheet(12, 18, 2, (ctx, ox, i) => {
+    const cx = ox - 6 + i;
+    for (let a = -70; a <= 70; a += 3) {
+      const r = (a * Math.PI) / 180;
+      for (let rad = 10; rad <= 14; rad++) {
+        const c = rad >= 14 ? 'w' : rad >= 12 ? 'y' : rad === 11 ? 'O' : 'Y';
+        px(ctx, cx + Math.cos(r) * rad, 9 + Math.sin(r) * (rad - 2), c);
+      }
     }
   });
 }

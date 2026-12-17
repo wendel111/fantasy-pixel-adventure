@@ -3,6 +3,19 @@ import * as S from '../art/sprites.js';
 import { tilesetSheet, lavaSheets, decorSheets, backgroundSheets } from '../art/world.js';
 import { fontCanvas, FONT_CHARS, FONT_CELL_W, FONT_CELL_H, FONT_PER_ROW } from '../art/font.js';
 import { iconSheets } from '../art/ui.js';
+import { SWORDS } from '../config/equipment.js';
+
+// Cores do efeito de corte de cada espada (borda → interior).
+const SLASH_COLS = {
+  iron: ['w', 'W', 's', 'm'],
+  frost: ['w', 'a', 'c', 'b'],
+  flame: ['y', 'O', 'o', 'r'],
+  shock: ['w', 'L', 'y', 'Y'],
+  legend: ['w', 'y', 'U', 'V'],
+};
+
+/** Textura do cavaleiro para a espada equipada ('knight' = ferro). */
+export const knightKey = (swordId) => (swordId === 'iron' || !swordId ? 'knight' : `knight_${swordId}`);
 
 function addSheet(scene, key, sh) {
   if (scene.textures.exists(key)) scene.textures.remove(key);
@@ -42,8 +55,18 @@ export function generateAllTextures(scene) {
   addFont(scene, 'font-dark', '#1a1c2c');
 
   // Personagens
-  addSheet(scene, 'knight', S.knightSheet());
+  for (const sw of SWORDS) {
+    addSheet(scene, knightKey(sw.id), S.knightSheet(sw.blade));
+    addSheet(scene, `slash_${sw.id}`, S.slashSheet(SLASH_COLS[sw.id] || SLASH_COLS.iron));
+    addSheet(scene, `ic_sword_${sw.id}`, S.swordIcon(sw.blade));
+  }
   addSheet(scene, 'slash', S.slashSheet());
+  addSheet(scene, 'merchant', S.merchantSheet());
+  addSheet(scene, 'stall', S.stallSheet());
+  addSheet(scene, 'talk', S.talkBubbleSheet());
+  addSheet(scene, 'lightwave', S.lightWaveSheet());
+  const shields = S.shieldIcons();
+  for (const k of Object.keys(shields)) addSheet(scene, k, shields[k]);
   addSheet(scene, 'slime', S.slimeSheet('green'));
   addSheet(scene, 'slime_blue', S.slimeSheet('blue'));
   addSheet(scene, 'bat', S.batSheet());
@@ -91,14 +114,23 @@ export function generateAllTextures(scene) {
 }
 
 function createAnimations(scene) {
-  anim(scene, 'knight-idle', 'knight', [0, 0, 1, 1], 3);
-  anim(scene, 'knight-walk', 'knight', [2, 3, 4, 5], 9);
-  anim(scene, 'knight-run', 'knight', [6, 7, 8, 9], 13);
-  anim(scene, 'knight-jump', 'knight', [10], 1);
-  anim(scene, 'knight-fall', 'knight', [11], 1);
-  anim(scene, 'knight-attack', 'knight', [12, 13, 13, 14], 14, 0);
-  anim(scene, 'knight-hurt', 'knight', [15], 1);
-  anim(scene, 'knight-death', 'knight', [15, 16, 16, 17], 5, 0);
+  for (const sw of SWORDS) {
+    const k = knightKey(sw.id);
+    anim(scene, `${k}-idle`, k, [0, 0, 1, 1], 3);
+    anim(scene, `${k}-walk`, k, [2, 3, 4, 5], 9);
+    anim(scene, `${k}-run`, k, [6, 7, 8, 9], 13);
+    anim(scene, `${k}-jump`, k, [10], 1);
+    anim(scene, `${k}-fall`, k, [11], 1);
+    anim(scene, `${k}-attack`, k, [12, 13, 13, 14], 14, 0);
+    anim(scene, `${k}-hurt`, k, [15], 1);
+    anim(scene, `${k}-death`, k, [15, 16, 16, 17], 5, 0);
+    anim(scene, `${k}-guard`, k, [18, 19], 16, 0);   // erguer o escudo e manter
+    anim(scene, `${k}-block`, k, [20, 20, 19], 14, 0); // impacto bloqueado
+    anim(scene, `slash_${sw.id}`, `slash_${sw.id}`, [0, 1, 2], 20, 0);
+  }
+  anim(scene, 'merchant-idle', 'merchant', [0, 0, 0, 1, 0, 0], 3);
+  anim(scene, 'talk-bob', 'talk', [0, 1], 3);
+  anim(scene, 'lightwave-fly', 'lightwave', [0, 1], 12);
   anim(scene, 'slash', 'slash', [0, 1, 2], 20, 0);
 
   anim(scene, 'slime-move', 'slime', [0, 1, 0, 2], 6);

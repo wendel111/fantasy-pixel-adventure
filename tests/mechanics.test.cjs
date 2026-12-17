@@ -3,6 +3,9 @@ const BASE = process.env.GAME_URL || 'http://127.0.0.1:8080/';
 const { chromium } = require('playwright');
 const S = require('path').join(require('os').tmpdir(), 'fpa-');
 let fails = 0;
+// Valores atuais de balanceamento (src/config/constants.js: PLAYER.maxHp / PLAYER.lives)
+const MAXHP = 4;
+const LIVES = 4;
 const ok = (cond, msg, extra='') => { console.log((cond ? 'PASS ' : 'FAIL ') + msg + (extra ? '  ' + JSON.stringify(extra) : '')); if (!cond) fails++; };
 (async () => {
   const browser = await chromium.launch();
@@ -23,7 +26,7 @@ const ok = (cond, msg, extra='') => { console.log((cond ? 'PASS ' : 'FAIL ') + m
   await tp(r.x, r.y - 40);
   await wait(700);
   r = await ev(() => { const g = window.__game; return { slimes: g.enemies.getChildren().filter(e => e.kind === 'slime' && e.alive).length, score: g.state.score, hp: g.state.hp }; });
-  ok(r.slimes === 5 && r.score >= 100 && r.hp === 3, 'pisão derrota slime sem dano', r);
+  ok(r.slimes === 5 && r.score >= 100 && r.hp === MAXHP, 'pisão derrota slime sem dano', r);
 
   // B. Espada no goblin
   r = await ev(() => { const g = window.__game; const e = g.enemies.getChildren().find(e => e.kind === 'goblin'); e.timer = 99; e.body.setVelocity(0); return { x: e.x, y: e.y, hp: e.hp }; });
@@ -41,7 +44,7 @@ const ok = (cond, msg, extra='') => { console.log((cond ? 'PASS ' : 'FAIL ') + m
   await tp(r.x - 8, r.y - 6);
   await wait(400);
   r = await ev(() => ({ hp: window.__game.state.hp, inv: window.__game.player.invuln > 0 }));
-  ok(r.hp === 2 && r.inv, 'contato com inimigo tira 1 de vida e dá invencibilidade', r);
+  ok(r.hp === MAXHP - 1 && r.inv, 'contato com inimigo tira 1 de vida e dá invencibilidade', r);
 
   // D. Espinhos
   await load(1);
@@ -49,7 +52,7 @@ const ok = (cond, msg, extra='') => { console.log((cond ? 'PASS ' : 'FAIL ') + m
   await tp(r.x, r.y - 30);
   await wait(600);
   r = await ev(() => ({ hp: window.__game.state.hp }));
-  ok(r.hp === 2, 'espinhos causam dano', r);
+  ok(r.hp === MAXHP - 1, 'espinhos causam dano', r);
 
   // E. Buraco → volta à última posição segura
   await load(1);
@@ -58,7 +61,7 @@ const ok = (cond, msg, extra='') => { console.log((cond ? 'PASS ' : 'FAIL ') + m
   await tp(r.x, 150);
   await wait(1600);
   r = await ev(() => { const g = window.__game; const p = g.player; return { hp: g.state.hp, y: Math.round(p.y), dead: p.dead, x: Math.round(p.x) }; });
-  ok(r.hp === 2 && r.y < 230 && !r.dead, 'queda no buraco: -1 vida e volta ao chão', r);
+  ok(r.hp === MAXHP - 1 && r.y < 230 && !r.dead, 'queda no buraco: -1 vida e volta ao chão', r);
 
   // F. Checkpoint + morte → respawn no checkpoint
   await load(1);
@@ -72,7 +75,7 @@ const ok = (cond, msg, extra='') => { console.log((cond ? 'PASS ' : 'FAIL ') + m
   const deadAnim = await ev(() => window.__game.player.anims.currentAnim.key);
   await wait(1700);
   r = await ev(() => { const g = window.__game; return { lives: g.state.lives, hp: g.state.hp, x: Math.round(g.player.x), dead: g.player.dead, cpx: g.checkpoint.x }; });
-  ok(deadAnim === 'knight-death' && r.lives === 2 && r.hp === 3 && Math.abs(r.x - r.cpx) < 4 && !r.dead, 'morte: animação, -1 vida extra, respawn no checkpoint', { deadAnim, ...r });
+  ok(deadAnim === 'knight-death' && r.lives === LIVES - 1 && r.hp === MAXHP && Math.abs(r.x - r.cpx) < 4 && !r.dead, 'morte: animação, -1 vida extra, respawn no checkpoint', { deadAnim, ...r });
 
   // G. Pausa com ESC
   await page.keyboard.press('Escape'); await wait(300);
@@ -121,7 +124,7 @@ const ok = (cond, msg, extra='') => { console.log((cond ? 'PASS ' : 'FAIL ') + m
   await tp(r.x - 60, 200); await wait(300);
   await tp(r.x, 200); await wait(1300);
   r = await ev(() => ({ hp: window.__game.state.hp, n: window.__game.stalactites.length }));
-  ok(r.hp === 2 && r.n === 3, 'estalactite cai, causa dano e se desfaz', r);
+  ok(r.hp === MAXHP - 1 && r.n === 3, 'estalactite cai, causa dano e se desfaz', r);
 
   console.log(errors.length ? errors.join('\n') : 'sem erros de JS');
   console.log(fails ? `${fails} FALHAS` : 'TODOS OS TESTES PASSARAM');

@@ -321,6 +321,56 @@ class AudioSystem {
         this._noise({ dur: 0.7, vol: 0.3, type: 'lowpass', freq: 1200, f1: 80 });
         this._tone({ type: 'square', f0: 120, f1: 30, dur: 0.5, vol: 0.15 });
         break;
+      // ----- escudo
+      case 'guard': this._tone({ type: 'triangle', f0: 300, f1: 420, dur: 0.07, vol: 0.1 }); break;
+      case 'block':
+        this._tone({ f0: 1250, f1: 900, dur: 0.08, vol: 0.14 });
+        this._tone({ type: 'triangle', f0: 2100, f1: 1800, dur: 0.16, vol: 0.1, delay: 0.01 });
+        this._noise({ dur: 0.07, vol: 0.12, type: 'highpass', freq: 3000 });
+        break;
+      case 'shieldBreak':
+        this._noise({ dur: 0.35, vol: 0.22, type: 'bandpass', freq: 1800, f1: 400 });
+        this._tone({ type: 'sawtooth', f0: 600, f1: 140, dur: 0.3, vol: 0.12 });
+        break;
+      case 'shieldReady': this._arp(['A5', 'E6'], 0.05, { type: 'triangle', vol: 0.1 }); break;
+      // ----- espadas especiais
+      case 'attack_burn':
+        this._noise({ dur: 0.14, vol: 0.16, type: 'lowpass', freq: 1800, f1: 500 });
+        this._tone({ type: 'triangle', f0: 600, f1: 160, dur: 0.1, vol: 0.12 });
+        break;
+      case 'attack_slow':
+        this._noise({ dur: 0.1, vol: 0.12, type: 'highpass', freq: 4000, f1: 8000 });
+        this._tone({ type: 'sine', f0: 1500, f1: 900, dur: 0.12, vol: 0.1 });
+        break;
+      case 'attack_shock':
+        this._noise({ dur: 0.1, vol: 0.14, type: 'bandpass', freq: 3200 });
+        this._tone({ type: 'square', f0: 900, f1: 1400, dur: 0.08, vol: 0.08 });
+        break;
+      case 'attack_legend':
+        this._noise({ dur: 0.09, vol: 0.14, type: 'highpass', freq: 2500, f1: 6000 });
+        this._tone({ type: 'triangle', f0: 523, f1: 1046, dur: 0.14, vol: 0.12 });
+        break;
+      case 'burn': this._noise({ dur: 0.18, vol: 0.12, type: 'lowpass', freq: 1400, f1: 300 }); break;
+      case 'freeze':
+        this._arp(['E6', 'B6', 'E7'], 0.035, { type: 'sine', vol: 0.09 });
+        this._noise({ dur: 0.15, vol: 0.06, type: 'highpass', freq: 6000 });
+        break;
+      case 'zap':
+        this._tone({ type: 'square', f0: 1800, f1: 200, dur: 0.12, vol: 0.1 });
+        this._noise({ dur: 0.14, vol: 0.14, type: 'bandpass', freq: 2500 });
+        break;
+      case 'wave': this._tone({ type: 'sine', f0: 700, f1: 1600, dur: 0.18, vol: 0.1 }); break;
+      // ----- loja
+      case 'buy':
+        this._arp(['E5', 'G5', 'C6'], 0.05, { vol: 0.1 });
+        this._tone({ f0: 1976, dur: 0.12, vol: 0.08, delay: 0.16 });
+        this._tone({ f0: 2637, dur: 0.2, vol: 0.08, delay: 0.22 });
+        break;
+      case 'denied': this._arp(['D#4', 'C4'], 0.09, { type: 'square', vol: 0.1, dur: 0.1 }); break;
+      case 'equip':
+        this._noise({ dur: 0.06, vol: 0.12, type: 'highpass', freq: 3500 });
+        this._arp(['C5', 'G5'], 0.06, { type: 'triangle', vol: 0.14 });
+        break;
       case 'select': this._tone({ f0: 660, dur: 0.05, vol: 0.08 }); break;
       case 'confirm':
         this._tone({ f0: 660, dur: 0.05, vol: 0.1 });

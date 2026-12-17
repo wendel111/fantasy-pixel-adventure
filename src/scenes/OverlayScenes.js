@@ -18,11 +18,13 @@ class OverlayScene extends BaseMenuScene {
     this.scene.start('Menu');
   }
 
-  playLevel(index) {
+  playLevel(index, extra = {}) {
     this.scene.stop('HUD');
     this.scene.stop('Game');
-    this.scene.start('Game', { level: index });
+    this.scene.start('Game', { level: index, ...extra });
   }
+
+  retryFrom(checkpoint) { this.playLevel(this.level, { checkpoint }); }
 }
 
 // ------------------------------------------------------------------ PAUSA
@@ -130,22 +132,29 @@ export class LevelCompleteScene extends OverlayScene {
 export class GameOverScene extends OverlayScene {
   constructor() { super('GameOver'); }
 
-  init(data) { this.level = data.level ?? 0; this.score = data.score ?? 0; }
+  init(data) {
+    this.level = data.level ?? 0;
+    this.score = data.score ?? 0;
+    this.checkpoint = Number.isInteger(data.checkpoint) ? data.checkpoint : -1;
+  }
 
   create() {
     this.leaving = false;
     this.dim(0.85);
     this.enableAutoLayout();
     const W = this.W;
-    const t = this.title('Você foi derrotado', 60, COLORS.red);
-    this.tweens.add({ targets: t, y: 64, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    this.add.sprite(W / 2, 96, 'knight', 17).setScale(2);
-    this.text(W / 2, 128, `Pontos: ${this.score}`, { color: COLORS.steel });
-    this.text(W / 2, 142, 'Não desista, cavaleiro!', { color: COLORS.white });
-    const b = [
-      this.button(W / 2, 166, 'Tentar Novamente', () => this.playLevel(this.level), { width: 160 }),
-      this.button(W / 2, 192, 'Voltar ao Menu', () => this.toMenu(), { width: 160 }),
-    ];
+    const hasCp = this.checkpoint >= 0;
+    const t = this.title('Você foi derrotado', 46, COLORS.red);
+    this.tweens.add({ targets: t, y: 50, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.add.sprite(W / 2, 80, 'knight', 17).setScale(2);
+    this.text(W / 2, 108, `Pontos: ${this.score}`, { color: COLORS.steel });
+    this.text(W / 2, 120, 'Suas moedas e equipamentos estão salvos.', { color: COLORS.gold });
+    this.text(W / 2, 132, 'Não desista, cavaleiro!', { color: COLORS.white });
+    const b = [];
+    // Recomeçar do último checkpoint evita perder muito progresso.
+    if (hasCp) b.push(this.button(W / 2, 154, 'Voltar ao Checkpoint', () => this.retryFrom(this.checkpoint), { width: 170 }));
+    b.push(this.button(W / 2, hasCp ? 180 : 160, 'Reiniciar Fase', () => this.playLevel(this.level), { width: 170 }));
+    b.push(this.button(W / 2, hasCp ? 206 : 186, 'Voltar ao Menu', () => this.toMenu(), { width: 170 }));
     this.nav(b);
     this.menuNav.focus(0, false);
     this.fadeIn();

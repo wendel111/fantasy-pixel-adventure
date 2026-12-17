@@ -1,6 +1,14 @@
 // Inimigos comuns. Cada um tem comportamento, movimentação e colisão próprios.
-// A cena (GameScene) fornece: player, isSolidAt(x,y), spawnShot(), fx, addScore().
+// A cena (GameScene) fornece: player, isSolidAt(x,y), spawnShot(), fx, addScore(),
+// difficulty (multiplicadores da fase), inSafeZone(x) e onEnemyKilled(e).
+//
+// Efeitos de status (espadas especiais):
+//   burn  — dano contínuo (ticks) com chamas
+//   slow  — movimento e ataques mais lentos (a cena também desacelera o tempo do inimigo)
+//   stun  — atordoado: não se move nem causa dano (choque)
 import { audio } from '../systems/AudioSystem.js';
+
+const STATUS_TINT = { slow: 0x9fdcff, shock: 0xfff27a, burn: 0xffb07a };
 
 export class Enemy extends Phaser.Physics.Arcade.Sprite {
   constructor(scene, x, y, texture, cfg = {}) {
@@ -17,6 +25,84 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.lastSwing = -1;
     this.stun = 0;
     this.kind = cfg.kind || texture;
+    this.diff = scene.difficulty || { speed: 1, cooldown: 1, shot: 1 };
+    this.burn = null;        // { ticks, interval, timer, damage }
+    this.slowT = 0;
+    this.slowFactor = 1;
+    this.shockT = 0;
+  }
+
+  /** Velocidade ajustada pela dificuldade da fase e pela lentidão. */
+  spd(v) { return v * this.diff.speed * (this.slowT > 0 ? this.slowFactor : 1); }
+
+  /** Intervalo entre ataques ajustado pela dificuldade (maior = ataca menos). */
+  cd(v) { return v * this.diff.cooldown; }
+
+  /** Fator de tempo usado pela cena (lentidão também atrasa preparos e recargas). */
+  get timeFactor() { return this.slowT > 0 ? this.slowFactor : 1; }
+
+  // ------------------------------------------------------------------ status
+  applyBurn(e) {
+    if (!this.alive) return;
+    this.burn = { ticks: e.ticks, interval: e.interval, timer: e.interval, damage: e.tickDamage };
+    this.applyStatusTint();
+  }
+
+  applySlow(e) {
+    if (!this.alive) return;
+    this.slowT = e.duration;
+    this.slowFactor = e.factor;
+    if (this.anims) this.anims.timeScale = 0.5;
+    this.applyStatusTint();
+  }
+
+  applyShock(e) {
+    if (!this.alive) return;
+    this.stun = Math.max(this.stun, e.stun);
+    this.shockT = e.stun;
+    if (this.body) this.body.setVelocityX(0);
+    this.applyStatusTint();
+  }
+
+  statusTint() {
+    if (this.shockT > 0) return Math.floor(this.shockT * 20) % 2 ? STATUS_TINT.shock : 0xffffff;
+    if (this.slowT > 0) return STATUS_TINT.slow;
+    if (this.burn) return STATUS_TINT.burn;
+    return null;
+  }
+
+  applyStatusTint() {
+    if (!this.active || this.flashing) return;
+    const t = this.statusTint();
+    if (t === null) this.clearTint(); else this.setTint(t);
+  }
+
+  /** Atualiza efeitos de status. Chamado pela cena antes de update(). */
+  tickStatus(dt) {
+    if (!this.alive) return;
+    if (this.slowT > 0) {
+      this.slowT -= dt;
+      if (Math.random() < dt * 6) this.scene.fx.sparkle(this.x + Phaser.Math.Between(-5, 5), this.y - 4, 0xbff6ff, 1);
+      if (this.slowT <= 0) { this.slowFactor = 1; if (this.anims) this.anims.timeScale = 1; this.applyStatusTint(); }
+    }
+    if (this.shockT > 0) {
+      this.shockT -= dt;
+      this.applyStatusTint();
+      if (Math.random() < dt * 10) this.scene.fx.sparkle(this.x + Phaser.Math.Between(-6, 6), this.y - 6, 0xfff27a, 1);
+      if (this.shockT <= 0) this.applyStatusTint();
+    }
+    if (this.burn) {
+      const b = this.burn;
+      if (Math.random() < dt * 12) this.scene.fx.sparkle(this.x + Phaser.Math.Between(-5, 5), this.y - 6, Math.random() < 0.5 ? 0xef7d57 : 0xffcd75, 1);
+      b.timer -= dt;
+      if (b.timer <= 0) {
+        b.timer += b.interval;
+        b.ticks--;
+        if (b.ticks <= 0) this.burn = null;
+        this.hit(b.damage, this.x, { dot: true });
+        if (this.alive) this.applyStatusTint();
+      }
+    }
   }
 
   /** Posiciona o corpo com a base (pés) em footY. */
@@ -27,15 +113,17 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   get harmful() { return this.alive; }
 
-  hit(damage, fromX, { stomp = false } = {}) {
+  hit(damage, fromX, { stomp = false, dot = false } = {}) {
     if (!this.alive) return false;
     this.hp -= damage;
+    this.flashing = true;
     this.setTintFill(0xffffff);
-    this.scene.time.delayedCall(80, () => { if (this.active) this.clearTint(); });
-    if (this.hp <= 0) {
+    this.scene.time.delayedCall(80, () => { if (!this.active) return; this.flashing = false; this.clearTint(); this.applyStatusTint(); });
+    if (this.hp <= 0.001) {
       this.die(stomp);
       return true;
     }
+    if (dot) { audio.sfx('burn'); return true; }
     audio.sfx('hit');
     const dir = this.x < fromX ? -1 : 1;
     if (this.body.allowGravity) this.body.setVelocity(dir * 120 * (1 - this.knockResist), -100 * (1 - this.knockResist));
@@ -46,7 +134,9 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   die(stomp) {
     this.alive = false;
+    this.burn = null;
     this.body.enable = false;
+    this.scene.onEnemyKilled?.(this);
     audio.sfx(stomp ? 'stomp' : 'enemyDie');
     this.scene.fx.burst(this.x, this.y, 0xf4f4f4, 10);
     this.scene.addScore(this.scoreValue, this.x, this.y - 10);
@@ -75,10 +165,17 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     return this.scene.isSolidAt(x, b.bottom - 4);
   }
 
+  /** Não entra na área segura do mercador. */
+  safeAhead() {
+    const b = this.body;
+    const x = this.dir > 0 ? b.right + 4 : b.left - 4;
+    return !!this.scene.inSafeZone?.(x);
+  }
+
   patrol(speed) {
     const b = this.body;
-    if (b.blocked.down && (this.edgeAhead() || this.wallAhead())) this.dir *= -1;
-    b.setVelocityX(this.dir * speed);
+    if ((b.blocked.down && (this.edgeAhead() || this.wallAhead())) || this.safeAhead()) this.dir *= -1;
+    b.setVelocityX(this.dir * this.spd(speed));
     this.setFlipX(this.dir > 0 ? this.faceRightFlip : !this.faceRightFlip);
   }
 
@@ -110,7 +207,7 @@ export class Slime extends Enemy {
     this.patrol(28);
     this.hopTimer -= dt;
     if (this.hopTimer <= 0 && b.blocked.down) {
-      this.hopTimer = 1.6 + Math.random() * 1.2;
+      this.hopTimer = this.cd(1.6 + Math.random() * 1.2);
       b.setVelocityY(-170);
     }
   }
@@ -138,16 +235,20 @@ export class Bat extends Enemy {
     if (!this.alive) return;
     if (this.tick(dt)) return;
     const { dx, dy, dist } = this.distToPlayer();
+    const playerSafe = !!this.scene.inSafeZone?.(this.scene.player.x);
     if (!this.awake) {
-      if (dist < 120 && Math.abs(dx) < 110) this.wake();
+      if (dist < 120 && Math.abs(dx) < 110 && !playerSafe) this.wake();
       this.body.setVelocity(0, 0);
       return;
     }
     this.t += dt;
-    const speed = 58;
-    const len = Math.max(1, Math.hypot(dx, dy));
-    const vx = (dx / len) * speed;
-    const vy = (dy / len) * speed + Math.sin(this.t * 5) * 45;
+    const speed = this.spd(58);
+    // Jogador na área do mercador: o morcego recua para longe.
+    const tx = playerSafe ? (this.x < this.scene.player.x ? -1 : 1) * 80 : dx;
+    const ty = playerSafe ? this.homeY - this.y : dy;
+    const len = Math.max(1, Math.hypot(tx, ty));
+    const vx = (tx / len) * speed;
+    const vy = (ty / len) * speed + Math.sin(this.t * 5) * 45 * this.diff.speed;
     this.body.setVelocity(vx, vy);
     this.setFlipX(false);
   }
@@ -173,9 +274,10 @@ export class Goblin extends Enemy {
     if (this.state === 'patrol') {
       this.patrol(38);
       const facingPlayer = Math.sign(dx) === this.dir;
-      if (facingPlayer && Math.abs(dx) < 110 && Math.abs(dy) < 28 && this.timer <= 0) {
+      const safe = this.scene.inSafeZone?.(this.scene.player.x);
+      if (facingPlayer && Math.abs(dx) < 110 && Math.abs(dy) < 28 && this.timer <= 0 && !safe) {
         this.state = 'windup';
-        this.timer = 0.35;
+        this.timer = 0.35 / this.diff.speed;
         b.setVelocityX(0);
         this.setTint(0xffb0b0);
       }
@@ -189,11 +291,11 @@ export class Goblin extends Enemy {
         audio.sfx('throw');
       }
     } else if (this.state === 'charge') {
-      if (b.blocked.down && (this.edgeAhead() || this.wallAhead())) this.timer = 0;
-      b.setVelocityX(this.dir * 120);
+      if ((b.blocked.down && (this.edgeAhead() || this.wallAhead())) || this.safeAhead()) this.timer = 0;
+      b.setVelocityX(this.dir * this.spd(120));
       if (this.timer <= 0) {
         this.state = 'patrol';
-        this.timer = 1.2;
+        this.timer = this.cd(1.2);
         this.play('goblin-walk');
       }
     }
@@ -224,16 +326,16 @@ export class Skeleton extends Enemy {
     }
     this.patrol(24);
     this.throwTimer -= dt;
-    if (this.throwTimer <= 0 && Math.abs(dx) < 190 && Math.abs(dy) < 90) {
-      this.throwTimer = 2.1 + Math.random() * 0.8;
+    if (this.throwTimer <= 0 && Math.abs(dx) < 190 && Math.abs(dy) < 90 && !this.scene.inSafeZone?.(this.scene.player.x)) {
+      this.throwTimer = this.cd(2.1 + Math.random() * 0.8);
       this.dir = Math.sign(dx) || 1;
       this.setFlipX(this.dir > 0 ? this.faceRightFlip : !this.faceRightFlip);
       this.play('skeleton-throw');
       this.pause = 0.45;
-      const vx = Phaser.Math.Clamp(dx * 0.9, -150, 150);
+      const vx = Phaser.Math.Clamp(dx * 0.9, -150, 150) * this.diff.shot;
       this.scene.time.delayedCall(150, () => {
         if (!this.alive) return;
-        this.scene.spawnShot('bone', this.x + this.dir * 4, this.y - 8, vx || this.dir * 60, -230, { gravity: true, spin: true });
+        this.scene.spawnShot('bone', this.x + this.dir * 4, this.y - 8, vx || this.dir * 60, -230, { gravity: true, spin: true, fromX: this.x });
         audio.sfx('throw');
       });
     }
@@ -259,11 +361,11 @@ export class DarkKnight extends Enemy {
     this.timer -= dt;
     if (this.state === 'patrol') {
       this.patrol(26);
-      if (Math.abs(dx) < 90 && Math.abs(dy) < 30 && this.timer <= 0) {
+      if (Math.abs(dx) < 90 && Math.abs(dy) < 30 && this.timer <= 0 && !this.scene.inSafeZone?.(this.scene.player.x)) {
         this.dir = Math.sign(dx) || 1;
         this.setFlipX(this.dir > 0 ? this.faceRightFlip : !this.faceRightFlip);
         this.state = 'windup';
-        this.timer = 0.5;
+        this.timer = 0.6;
         b.setVelocityX(0);
       }
     } else if (this.state === 'windup') {
@@ -277,11 +379,11 @@ export class DarkKnight extends Enemy {
         audio.sfx('attack');
       }
     } else if (this.state === 'lunge') {
-      if (b.blocked.down && (this.edgeAhead() || this.wallAhead())) this.timer = 0;
-      b.setVelocityX(this.dir * 150);
+      if ((b.blocked.down && (this.edgeAhead() || this.wallAhead())) || this.safeAhead()) this.timer = 0;
+      b.setVelocityX(this.dir * this.spd(150));
       if (this.timer <= 0) {
         this.state = 'patrol';
-        this.timer = 1.4;
+        this.timer = this.cd(1.4);
         this.play('darkknight-walk');
       }
     }
@@ -309,16 +411,16 @@ export class Mage extends Enemy {
       this.casting -= dt;
       if (this.casting <= 0) {
         const dir = Math.sign(dx) || 1;
-        this.scene.spawnShot('bolt', this.x + dir * 8, this.y - 6, dir * 115, 0, {});
+        this.scene.spawnShot('bolt', this.x + dir * 8, this.y - 6, dir * 115 * this.diff.shot, 0, { fromX: this.x });
         audio.sfx('fireball');
         this.play('mage-idle');
-        this.castTimer = 2.4 + Math.random() * 0.8;
+        this.castTimer = this.cd(2.4 + Math.random() * 0.8);
       }
       return;
     }
     this.castTimer -= dt;
-    if (this.castTimer <= 0 && Math.abs(dx) < 210 && Math.abs(dy) < 40) {
-      this.casting = 0.5;
+    if (this.castTimer <= 0 && Math.abs(dx) < 210 && Math.abs(dy) < 40 && !this.scene.inSafeZone?.(this.scene.player.x)) {
+      this.casting = 0.6;
       this.play('mage-cast');
       this.scene.fx.sparkle(this.x + (dx < 0 ? -5 : 5), this.y - 18, 0xc37ad6, 5);
     }

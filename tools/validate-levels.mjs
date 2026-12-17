@@ -23,7 +23,7 @@ for (const def of LEVELS) {
   });
   const all = rows.join('\n');
   const count = (ch) => all.split(ch).length - 1;
-  const need = { '@': 1, E: 1 };
+  const need = { '@': 1, E: 1, S: 1 };
   if (def.boss) Object.assign(need, { B: 1, '!': 1 });
   for (const [ch, n] of Object.entries(need)) {
     if (count(ch) !== n) { console.error(`Fase ${def.id}: '${ch}' aparece ${count(ch)}x (esperado ${n})`); failed = true; }

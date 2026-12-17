@@ -14,6 +14,10 @@ const ok = (c, m, x) => { console.log((c ? 'PASS ' : 'FAIL ') + m + (x ? '  ' + 
   const cdp = await ctx.newCDPSession(page);
   const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id]) => ({ x, y, id, radiusX: 8, radiusY: 8, force: 1 })) });
   const ev = (fn, a) => page.evaluate(fn, a);
+  // O CDP não solta um dedo isolado quando a lista diminui em touchMove: para
+  // "levantar" alguns dedos, encerra todos e recoloca os que continuam (no aparelho
+  // real cada dedo gera seu próprio pointerup).
+  const lift = async (keep) => { await touch('touchEnd', []); if (keep.length) await touch('touchStart', keep); };
   const vp = page.viewportSize();
   console.log('viewport', vp);
 
@@ -34,9 +38,22 @@ const ok = (c, m, x) => { console.log((c ? 'PASS ' : 'FAIL ') + m + (x ? '  ' + 
   await page.waitForTimeout(1500);
 
   const rect = (sel) => ev((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; }, sel);
-  const L = await rect('[data-action=left]'), R = await rect('[data-action=right]'), J = await rect('[data-action=jump]'), A = await rect('[data-action=attack]');
-  console.log('botões (px):', { L, R, J, A });
-  const st = () => ev(() => { const p = window.__game.player; return { x: Math.round(p.x), vx: Math.round(p.body.velocity.x), vy: Math.round(p.body.velocity.y), ground: p.onGround, atk: p.attacking }; });
+  const L = await rect('[data-action=left]'), R = await rect('[data-action=right]'), J = await rect('[data-action=jump]'), A = await rect('[data-action=attack]'), SH = await rect('[data-action=shield]');
+  console.log('botões (px):', { L, R, J, A, SH });
+  const st = () => ev(() => { const p = window.__game.player; return { x: Math.round(p.x), vx: Math.round(p.body.velocity.x), vy: Math.round(p.body.velocity.y), ground: p.onGround, atk: p.attacking, guard: p.guarding }; });
+
+  // Ergonomia: botões grandes, sem sobreposição e dentro da tela; esquerda = direcional, direita = ações.
+  const boxes = await ev(() => [...document.querySelectorAll('.tc-btn')].map((b) => { const r = b.getBoundingClientRect(); return { a: b.dataset.action, l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width }; }));
+  const vpw = page.viewportSize().width, vph = page.viewportSize().height;
+  const overlaps = [];
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const p = boxes[i], q = boxes[j];
+    if (p.l < q.r && p.r > q.l && p.t < q.b && p.b > q.t) overlaps.push(p.a + '×' + q.a);
+  }
+  ok(boxes.every((b) => b.w >= 44), 'todos os botões com pelo menos 44px', boxes.map((b) => b.a + ':' + Math.round(b.w)));
+  ok(!overlaps.length, 'nenhum botão sobreposto', overlaps);
+  ok(boxes.every((b) => b.l >= 0 && b.t >= 0 && b.r <= vpw && b.b <= vph), 'botões dentro da tela');
+  ok(L.x < vpw / 2 && R.x < vpw / 2 && J.x > vpw / 2 && A.x > vpw / 2 && SH.x > vpw / 2, 'esquerda: ◀ ▶ | direita: pular, atacar, escudo');
 
   // Segurar direita
   let s0 = await st();
@@ -51,18 +68,39 @@ const ok = (c, m, x) => { console.log((c ? 'PASS ' : 'FAIL ') + m + (x ? '  ' + 
   ok(s2.vy < 0 && s2.vx > 0, 'andar + pular simultâneos', s2);
   await page.screenshot({ path: S + 'm_jump.png' });
   // solta pulo, mantém direita, toca ataque com o mesmo polegar
-  await touch('touchMove', [[R.x, R.y, 1]]);
+  await lift([[R.x, R.y, 1]]);
   await page.waitForTimeout(500);
   await touch('touchMove', [[R.x, R.y, 1], [A.x, A.y, 3]]);
   await page.waitForTimeout(60);
   let s3 = await st();
   ok(s3.atk, 'andar + atacar simultâneos', s3);
-  await touch('touchMove', [[R.x, R.y, 1]]);
+  await lift([[R.x, R.y, 1]]);
   // Desliza o polegar de ▶ para ◀ sem soltar
   await touch('touchMove', [[L.x, L.y, 1]]);
   await page.waitForTimeout(400);
   let s4 = await st();
   ok(s4.vx < 0, 'deslizar ▶→◀ troca a direção sem soltar', s4);
+  // Escudo + andar (multitoque): defende e anda devagar
+  await touch('touchMove', [[L.x, L.y, 1], [SH.x, SH.y, 12]]);
+  await page.waitForTimeout(350);
+  let g1 = await st();
+  ok(g1.guard && g1.vx < 0 && g1.vx > -60, 'andar + escudo simultâneos (defende andando devagar)', g1);
+  const shieldActive = await ev(() => document.querySelector('[data-action=shield]').classList.contains('active'));
+  ok(shieldActive, 'botão do escudo acende ao pressionar');
+  // Escudo + pular
+  await touch('touchMove', [[L.x, L.y, 1], [SH.x, SH.y, 12], [J.x, J.y, 13]]);
+  await page.waitForTimeout(100);
+  let g2 = await st();
+  ok(g2.guard && g2.vy < 0, 'escudo + pular simultâneos', g2);
+  // Solta o escudo e o pulo, mantém a direção: volta à velocidade normal e ataca
+  await lift([[L.x, L.y, 1]]);
+  await page.waitForTimeout(500);
+  await touch('touchMove', [[L.x, L.y, 1], [A.x, A.y, 14]]);
+  await page.waitForTimeout(60);
+  let g3 = await st();
+  ok(!g3.guard && g3.atk, 'soltar o escudo libera o ataque (sem travar)', g3);
+  await lift([[L.x, L.y, 1]]);
+  await page.waitForTimeout(200);
   // Soltar tudo → para
   await touch('touchEnd', []);
   await page.waitForTimeout(400);
